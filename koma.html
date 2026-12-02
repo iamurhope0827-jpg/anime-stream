@@ -390,11 +390,11 @@ const store = {
   set(k, v) { try { localStorage.setItem('player:' + k, JSON.stringify(v)) } catch {} },
 }
 const hosted = location.hostname === 'iamurhope0827-jpg.github.io'
-const localOrigin = hosted ? 'http://127.0.0.1:5200' : ''
-const endpoint = (path) => localOrigin + path
-let localConnected = true
+const endpoint = (path) => path
 
 const enc = (p) => p.split('/').map(encodeURIComponent).join('/')
+const thumbnailUrl = (e, at) =>
+  e.thumbnail || endpoint('/thumb/' + enc(e.video)) + (at ? `?t=${at}` : '')
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const RANGE = 50
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2]
@@ -432,18 +432,14 @@ let nextTimer = null
 let player = null
 
 async function init() {
-  try {
-    const response = await fetch(endpoint('/library'), hosted ? { signal: AbortSignal.timeout(4000) } : {})
-    if (!response.ok) throw new Error(`Library request failed (${response.status})`)
-    shows = await response.json()
-  } catch (error) {
-    if (!hosted) throw error
-    localConnected = false
-    const response = await fetch('./koma-library.json')
-    if (!response.ok) throw new Error(`Catalog request failed (${response.status})`)
-    const snapshot = await response.json()
-    shows = snapshot.shows
-    for (const [name, data] of Object.entries(snapshot.metadata)) metaCache.set(name, Promise.resolve(data))
+  const response = await fetch(hosted ? './koma-library.json' : endpoint('/library'))
+  if (!response.ok) throw new Error(`Library request failed (${response.status})`)
+  const library = await response.json()
+  if (hosted) {
+    shows = library.shows
+    for (const [name, data] of Object.entries(library.metadata)) metaCache.set(name, Promise.resolve(data))
+  } else {
+    shows = library
   }
   if (!shows.length) {
     $('#app').replaceChildren(h('div', { className: 'empty' }, h('strong', { textContent: 'No episodes found' }),
@@ -476,13 +472,7 @@ function route() {
   const page = e ? 'watch' : location.hash.startsWith('#/library') ? 'library' : 'home'
   $('#nav-home').toggleAttribute('aria-current', page === 'home')
   $('#nav-library').toggleAttribute('aria-current', page === 'library')
-  if (page === 'watch' && !localConnected) {
-    leaveWatch(`${e.show.name} · Koma Player`)
-    $('#app').replaceChildren(h('div', { className: 'empty' },
-      h('strong', { textContent: 'Connect to your Koma player' }),
-      'Start Koma on this computer and allow local network access in your browser.',
-      h('button', { textContent: 'Retry', onclick: () => location.reload() })))
-  } else if (page === 'watch') renderWatch(e, autoplayNext, !!m[2])
+  if (page === 'watch') renderWatch(e, autoplayNext, !!m[2])
   else if (page === 'library') renderLibrary()
   else renderHome()
   autoplayNext = false
@@ -583,7 +573,7 @@ function spotlight(order, metas) {
     const m = metas.get(s) || {}
     const e = resumeEpisode(s)
     const p = progressOf(e)
-    const poster = h('img', { alt: '', src: m.coverImage?.extraLarge || endpoint('/thumb/' + enc(s.episodes[0].video)) })
+    const poster = h('img', { alt: '', src: m.coverImage?.extraLarge || thumbnailUrl(s.episodes[0]) })
     const facts = [m.seasonYear, m.format === 'TV' ? 'TV series' : m.format, m.episodes ? `${m.episodes} episodes` : null].filter(Boolean)
     const card = h('div', { className: 'spot' },
       h('div', { className: 'spot-poster' }, poster),
@@ -689,7 +679,7 @@ function showTile(s) {
   const mn = s.episodes.filter((e) => hasLang(e, 'mn')).length
   const watched = s.episodes.filter((e) => progressOf(e) >= 0.95).length
   const isNew = Date.now() - addedAt(s) < 3 * 86400000
-  const img = h('img', { alt: '', loading: 'lazy', src: endpoint('/thumb/' + enc(s.episodes[0].video)) })
+  const img = h('img', { alt: '', loading: 'lazy', src: thumbnailUrl(s.episodes[0]) })
   img.onload = () => img.classList.add('is-loaded')
   const art = h('div', { className: 'tile-art' }, img,
     h('span', { className: 'tile-play' }, icon('play')),
@@ -767,7 +757,7 @@ function createPlayer(e, { autoplay, next }) {
   video.muted = store.get('muted') ?? false
   video.playbackRate = store.get('speed') ?? 1
   e.tracks.forEach((t) => {
-    const track = h('track', { kind: 'subtitles', label: t.label, srclang: t.lang, src: endpoint('/subs/' + enc(t.file)) })
+    const track = h('track', { kind: 'subtitles', label: t.label, srclang: t.lang, src: t.url || endpoint('/subs/' + enc(t.file)) })
     track.addEventListener('load', applyOffset)
     video.append(track)
   })
@@ -813,12 +803,12 @@ function createPlayer(e, { autoplay, next }) {
 
   // .mkv and other formats the browser can't play are converted once by the server; show progress meanwhile.
   let prepTimer = null
-  const attachSource = () => { video.src = endpoint('/video/' + enc(e.video)) }
-  if (e.prep && !e.ready) {
+  const attachSource = () => { video.src = e.stream || endpoint('/video/' + enc(e.video)) }
+  if (!e.stream && e.prep && !e.ready) {
     const bar = h('span')
     const pct = h('strong', { textContent: '0%' })
     const note = h('p', { textContent: 'Making a copy this browser can play. This happens once per episode.' })
-    const bg = h('img', { alt: '', src: endpoint('/thumb/' + enc(e.video)) })
+    const bg = h('img', { alt: '', src: thumbnailUrl(e) })
     bg.onerror = () => bg.remove()
     const panel = h('div', { className: 'prep', role: 'status' }, bg,
       h('div', { className: 'prep-box' },
@@ -1083,7 +1073,7 @@ function createPlayer(e, { autoplay, next }) {
     const mkv = /\.mkv$/i.test(e.video)
     el.append(h('div', { className: 'stage-msg' }, h('div', {},
       h('strong', { textContent: mkv ? 'This browser can’t play .mkv files' : 'This video couldn’t be played' }),
-      mkv ? 'Convert it to .mp4 once, then reload:' : 'It may use a codec the browser doesn’t support.',
+      e.stream ? 'The media server may be offline. Try again in a moment.' : mkv ? 'Convert it to .mp4 once, then reload:' : 'It may use a codec the browser doesn’t support.',
       mkv ? h('br') : null,
       mkv ? h('code', { textContent: 'ffmpeg -i in.mkv -c:v libx264 -c:a aac out.mp4' }) : null)))
   })
@@ -1161,7 +1151,7 @@ function episodeArt(e, { poster = false } = {}) {
   const p = progressOf(e)
   const started = p > 0.01 && p < 0.95
   const at = started ? Math.floor((store.get('pos:' + e.video) || 0) / 10) * 10 : 0
-  const img = h('img', { alt: '', loading: 'lazy', decoding: 'async', src: endpoint('/thumb/' + enc(e.video)) + (at ? `?t=${at}` : '') })
+  const img = h('img', { alt: '', loading: 'lazy', decoding: 'async', src: thumbnailUrl(e, at) })
   img.onload = () => img.classList.add('is-loaded')
   img.onerror = () => img.remove()
   const wrap = h('div', { className: 'art-fill' }, img)
@@ -1182,7 +1172,7 @@ function episodeArt(e, { poster = false } = {}) {
 function episodePoster(e) {
   const p = progressOf(e)
   const started = p > 0.01 && p < 0.95
-  const img = h('img', { alt: '', loading: 'lazy', src: endpoint('/thumb/' + enc(e.video)) })
+  const img = h('img', { alt: '', loading: 'lazy', src: thumbnailUrl(e) })
   img.onload = () => img.classList.add('is-loaded')
   const bar = h('span')
   bar.style.transform = `scaleX(${p})`
@@ -1235,7 +1225,7 @@ function updateProgress(e) {
 function upNext(stage, next) {
   let left = 8
   const label = h('p', { textContent: `Up next in ${left}s` })
-  const thumb = h('img', { alt: '', src: endpoint('/thumb/' + enc(next.video)) })
+  const thumb = h('img', { alt: '', src: thumbnailUrl(next) })
   thumb.onerror = () => (thumb.style.visibility = 'hidden')
   const box = h('div', { className: 'up-next', role: 'status' },
     thumb,

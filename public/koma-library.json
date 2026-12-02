@@ -85,17 +85,19 @@
           "number": 1,
           "video": "Frieren Beyond Journey's End - E01.mn.mkv",
           "added": 1796199035700.4353,
-          "prep": true,
+          "prep": false,
           "ready": true,
           "tracks": [
             {
               "label": "Монгол",
               "lang": "mn",
-              "file": "Frieren Beyond Journey's End - E01.mn.srt"
+              "url": "https://effort-dui-pac-theories.trycloudflare.com/episodes/frieren-001.mn.vtt"
             }
           ],
           "review": null,
-          "flags": 0
+          "flags": 0,
+          "stream": "https://effort-dui-pac-theories.trycloudflare.com/episodes/frieren-001.mp4",
+          "thumbnail": "https://effort-dui-pac-theories.trycloudflare.com/episodes/frieren-001.jpg"
         }
       ]
     },
@@ -107,17 +109,19 @@
           "number": 1,
           "video": "Naruto Shippuden - E001 - Homecoming.mn.mkv",
           "added": 1796200100480.4807,
-          "prep": true,
-          "ready": false,
+          "prep": false,
+          "ready": true,
           "tracks": [
             {
               "label": "Монгол",
               "lang": "mn",
-              "file": "Naruto Shippuden - E001 - Homecoming.mn.srt"
+              "url": "https://effort-dui-pac-theories.trycloudflare.com/episodes/naruto-shippuden-001.mn.vtt"
             }
           ],
           "review": null,
-          "flags": 0
+          "flags": 0,
+          "stream": "https://effort-dui-pac-theories.trycloudflare.com/episodes/naruto-shippuden-001.mp4",
+          "thumbnail": "https://effort-dui-pac-theories.trycloudflare.com/episodes/naruto-shippuden-001.jpg"
         }
       ]
     },
@@ -129,17 +133,19 @@
           "number": 1,
           "video": "Tokyo Ghoul - S01E01.mn.mkv",
           "added": 1796199029028.9253,
-          "prep": true,
+          "prep": false,
           "ready": true,
           "tracks": [
             {
               "label": "Монгол",
               "lang": "mn",
-              "file": "Tokyo Ghoul - S01E01.mn.srt"
+              "url": "https://effort-dui-pac-theories.trycloudflare.com/episodes/tokyo-ghoul-001.mn.vtt"
             }
           ],
           "review": null,
-          "flags": 0
+          "flags": 0,
+          "stream": "https://effort-dui-pac-theories.trycloudflare.com/episodes/tokyo-ghoul-001.mp4",
+          "thumbnail": "https://effort-dui-pac-theories.trycloudflare.com/episodes/tokyo-ghoul-001.jpg"
         }
       ]
     }
