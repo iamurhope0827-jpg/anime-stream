@@ -1070,7 +1070,7 @@ function createPlayer(e, { autoplay, next }) {
     if (next) upNext(el, next)
   })
   video.addEventListener('error', () => {
-    const mkv = /\.mkv$/i.test(e.video)
+    const mkv = !e.stream && /\.mkv$/i.test(e.video)
     el.append(h('div', { className: 'stage-msg' }, h('div', {},
       h('strong', { textContent: mkv ? 'This browser can’t play .mkv files' : 'This video couldn’t be played' }),
       e.stream ? 'The media server may be offline. Try again in a moment.' : mkv ? 'Convert it to .mp4 once, then reload:' : 'It may use a codec the browser doesn’t support.',
