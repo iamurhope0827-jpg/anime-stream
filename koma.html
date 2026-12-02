@@ -1,0 +1,1322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Koma Player</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 3h17l-4 26H3z' fill='%23FFD43B'/%3E%3Cpath d='M22 3h7v26h-11z' fill='%23EEEBF7'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@700;900&family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink: #15132b; --ink-2: #1e1b3b; --ink-3: #2b2752; --ink-4: #3a3569; --night: #07061a;
+    --paper: #eeebf7; --paper-dim: #aaa5c9; --marker: #ffd43b; --marker-ink: #15132b; --sakura: #ff7aa5;
+    /* Golos Text covers the full Mongolian Cyrillic alphabet (Ө, Ү); Dela Gothic One and Unbounded do not. */
+    --display: 'Golos Text', 'Arial Black', system-ui, sans-serif;
+    --body: 'Onest', system-ui, sans-serif;
+    --radius-s: 4px; --radius-m: 8px; --wrap: 1280px; --gutter: clamp(16px, 4vw, 40px);
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --focus: 0 0 0 2px var(--ink), 0 0 0 4px var(--marker);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--ink); color: var(--paper); font: 400 15px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.4; }
+  :focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--radius-s); }
+  .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  svg { display: block; flex-shrink: 0; }
+
+  /* Top bar */
+  .top { display: flex; align-items: center; gap: 16px; height: 60px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-size: 1.125rem; }
+  .logo-mark { display: grid; place-items: center; width: 40px; height: 30px; padding-right: 4px; background: var(--marker); color: var(--marker-ink); font-size: 0.8125rem; clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%); }
+  .show-pick { position: relative; }
+  .show-pick select { appearance: none; height: 38px; padding: 0 36px 0 14px; background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: var(--radius-m); font-weight: 600; max-width: 46vw; cursor: pointer; }
+  .show-pick::after { content: ''; position: absolute; right: 14px; top: 15px; width: 7px; height: 7px; border: solid var(--paper-dim); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); pointer-events: none; }
+  .check-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border: 1px solid var(--ink-3); border-radius: var(--radius-m); background: none; font-weight: 600; }
+  .check-btn:hover:not(:disabled) { background: var(--ink-2); }
+  .count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--sakura); color: var(--ink); font-size: 0.75rem; font-weight: 700; display: inline-grid; place-items: center; }
+
+  /* ---------- Player ---------- */
+  .stage { background: var(--night); }
+  .player { position: relative; max-width: var(--wrap); margin: 0 auto; aspect-ratio: 16 / 9; max-height: 76vh; background: #000; container-type: inline-size; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .player:fullscreen { max-height: none; aspect-ratio: auto; width: 100vw; height: 100vh; }
+  .player.is-idle { cursor: none; }
+
+  /* Subtitles: fansub style, white with a black outline, no box. */
+  .subs { position: absolute; left: 6%; right: 6%; bottom: 6%; display: flex; flex-direction: column; align-items: center; gap: 0.2em; pointer-events: none; transition: bottom 0.25s var(--ease-out); }
+  .subs.is-top { top: 5%; bottom: auto; }
+  .player.show-controls .subs:not(.is-top) { bottom: max(18%, 92px); }
+  /* Subtitle looks, chosen in the CC menu. Size scales with the player width. */
+  .player { --sub-scale: 1; }
+  .player.sub-small { --sub-scale: 0.82; }
+  .player.sub-large { --sub-scale: 1.22; }
+  .subs span { white-space: pre-line; text-align: center; font-family: var(--body); font-weight: 600; font-size: clamp(15px, calc(2.55cqw * var(--sub-scale)), 54px); line-height: 1.28; letter-spacing: 0.005em; color: #fff; }
+  .sub-outline .subs span, .sub-yellow .subs span { -webkit-text-stroke: 0.075em #000; paint-order: stroke fill; text-shadow: 0 0 0.1em #000, 0 0.06em 0.22em rgb(0 0 0 / 0.75); }
+  .sub-yellow .subs span { color: #ffe14d; }
+  .sub-shadow .subs span { text-shadow: 0 0.03em 0.06em #000, 0 0 0.2em rgb(0 0 0 / 0.95), 0 0 0.55em rgb(0 0 0 / 0.65); }
+  .sub-box .subs { gap: 0.15em; }
+  .sub-box .subs span { padding: 0.06em 0.45em; border-radius: 4px; background: rgb(0 0 0 / 0.62); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .player:focus, .player:focus-visible { outline: none; box-shadow: none; }
+  .menu .group + .group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--ink-3); }
+  .menu .sample { width: 26px; text-align: center; font-weight: 700; font-size: 0.9375rem; color: #fff; }
+  .menu .sample.outline, .menu .sample.yellow { -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+  .menu .sample.yellow { color: #ffe14d; }
+  .menu .sample.shadow { text-shadow: 0 0 4px #000, 0 1px 2px #000; }
+  .menu .sample.box { background: rgb(0 0 0 / 0.7); border-radius: 3px; }
+  .menu .label { display: flex; align-items: center; gap: 10px; }
+  .menu.sub-menu { min-width: 230px; max-height: min(70vh, 460px); overflow-y: auto; }
+
+  /* Big centre button while paused */
+  .big-play { position: absolute; left: 50%; top: 50%; width: clamp(64px, 9cqw, 96px); aspect-ratio: 1; margin: 0; transform: translate(-50%, -50%); border: 0; border-radius: 50%; background: var(--marker); color: var(--marker-ink); display: grid; place-items: center; transition: transform 0.18s var(--ease-out), opacity 0.2s ease; box-shadow: 0 10px 40px rgb(0 0 0 / 0.45); }
+  .big-play svg { width: 42%; height: 42%; margin-left: 6%; }
+  .big-play:hover { transform: translate(-50%, -50%) scale(1.06); }
+  .big-play:active { transform: translate(-50%, -50%) scale(0.95); }
+  .player.is-playing .big-play { opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(0.85); }
+
+  .spinner { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; border: 4px solid rgb(255 255 255 / 0.2); border-top-color: var(--marker); animation: spin 0.8s linear infinite; opacity: 0; pointer-events: none; transition: opacity 0.2s ease 0.3s; }
+  .player.is-waiting .spinner { opacity: 1; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .seek-flash { position: absolute; top: 50%; padding: 10px 16px; border-radius: 999px; background: rgb(7 6 26 / 0.7); font-weight: 700; transform: translateY(-50%); opacity: 0; pointer-events: none; }
+  .seek-flash.left { left: 12%; }
+  .seek-flash.right { right: 12%; }
+  .seek-flash.is-on { animation: flash 0.6s ease-out; }
+  @keyframes flash { 15% { opacity: 1; } 70% { opacity: 1; } }
+
+  /* Control bar */
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 18px 12px; background: linear-gradient(0deg, rgb(7 6 26 / 0.92), rgb(7 6 26 / 0.55) 55%, transparent); opacity: 0; transform: translateY(8px); transition: opacity 0.2s ease, transform 0.25s var(--ease-out); pointer-events: none; }
+  .player.show-controls .bar { opacity: 1; transform: none; pointer-events: auto; }
+  .row { display: flex; align-items: center; gap: 4px; }
+  .row .spacer { flex: 1; }
+  .ctl { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: var(--radius-m); background: none; color: #fff; }
+  .ctl:hover { background: rgb(255 255 255 / 0.1); }
+  .ctl svg { width: 24px; height: 24px; }
+  .ctl.text { width: auto; padding: 0 10px; font-weight: 700; font-size: 0.875rem; }
+  .ctl .badge { position: absolute; right: 4px; top: 6px; padding: 0 3px; border-radius: 3px; background: var(--marker); color: var(--marker-ink); font-size: 0.5625rem; font-weight: 800; line-height: 1.4; }
+  .time { margin-left: 8px; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; }
+  .time span { color: var(--paper-dim); font-weight: 500; }
+
+  /* Timeline */
+  .timeline { position: relative; height: 22px; margin: 0 4px 4px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
+  .track { position: relative; width: 100%; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.2); transition: height 0.15s ease; }
+  .timeline:hover .track, .timeline.is-dragging .track { height: 6px; }
+  .buffered, .played { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0); }
+  .buffered { background: rgb(255 255 255 / 0.28); }
+  .played { background: var(--marker); }
+  .knob { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--marker); box-shadow: 0 0 0 4px rgb(255 212 59 / 0.25); transform: scale(0); transition: transform 0.15s var(--ease-out); }
+  .timeline:hover .knob, .timeline.is-dragging .knob, .timeline:focus-visible .knob { transform: scale(1); }
+  .timeline:focus-visible { box-shadow: none; }
+  .timeline:focus-visible .track { box-shadow: 0 0 0 2px var(--marker); }
+  .hover-time { position: absolute; bottom: 22px; padding: 3px 8px; border-radius: var(--radius-s); background: var(--ink); font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; transform: translateX(-50%); opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity 0.1s ease; }
+  .timeline:hover .hover-time, .timeline.is-dragging .hover-time { opacity: 1; }
+
+  /* Volume */
+  .volume { display: flex; align-items: center; }
+  .volume input { width: 0; opacity: 0; transition: width 0.2s var(--ease-out), opacity 0.2s ease; accent-color: var(--marker); cursor: pointer; }
+  .volume:hover input, .volume:focus-within input { width: 84px; opacity: 1; margin-right: 6px; }
+
+  /* Menus */
+  .menu { position: absolute; right: 0; bottom: calc(100% + 10px); min-width: 180px; padding: 6px; background: rgb(21 19 43 / 0.97); border: 1px solid var(--ink-3); border-radius: var(--radius-m); box-shadow: 0 16px 40px rgb(0 0 0 / 0.5); transform-origin: bottom right; animation: pop 0.15s var(--ease-out); }
+  .menu h3 { margin: 4px 10px 6px; font-size: 0.75rem; font-weight: 600; color: var(--paper-dim); }
+  .menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; min-height: 38px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--paper); font-weight: 500; text-align: left; }
+  .menu button:hover { background: var(--ink-3); }
+  .menu button[aria-checked='true'] { color: var(--marker); font-weight: 700; }
+  .menu button[aria-checked='true']::after { content: ''; width: 10px; height: 5px; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg) translateY(-2px); }
+  @keyframes pop { from { opacity: 0; transform: scale(0.96) translateY(4px); } }
+  .menu-wrap { position: relative; }
+
+  /* Small players (phones, narrow windows): tighter bar, smaller centre button, subtitles kept below it. */
+  @container (max-width: 640px) {
+    .bar { padding: 26px 6px 4px; }
+    .ctl { width: 36px; height: 36px; }
+    .ctl svg { width: 22px; height: 22px; }
+    .time { font-size: 0.8125rem; margin-left: 4px; }
+    .big-play { width: 52px; }
+    .player.show-controls .subs:not(.is-top) { bottom: 60px; }
+    .subs { bottom: 5%; }
+    .subs span { font-size: clamp(14px, calc(3.9cqw * var(--sub-scale)), 24px); }
+  }
+
+  .prep { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: var(--night); }
+  .prep img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.35; filter: blur(6px); }
+  .prep-box { position: relative; width: min(420px, 84%); padding: 20px 22px; border-radius: var(--radius-m); background: rgb(21 19 43 / 0.9); border: 1px solid var(--ink-3); }
+  .prep-head { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
+  .prep-head strong { color: var(--marker); font-variant-numeric: tabular-nums; }
+  .prep-bar { height: 6px; margin: 12px 0 10px; border-radius: 3px; background: var(--ink-3); overflow: hidden; }
+  .prep-bar span { display: block; height: 100%; background: var(--marker); transform-origin: left; transform: scaleX(0); transition: transform 0.6s linear; }
+  .prep p { margin: 0; font-size: 0.875rem; color: var(--paper-dim); }
+  .prep.is-error .prep-bar { display: none; }
+  .player.is-preparing .bar, .player.is-preparing .big-play { display: none; }
+
+  .stage-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--paper-dim); background: var(--night); }
+  .stage-msg strong { display: block; color: var(--paper); font-size: 1.125rem; margin-bottom: 6px; }
+  .stage-msg code { display: inline-block; margin-top: 10px; padding: 6px 10px; background: var(--ink-2); border-radius: var(--radius-s); color: var(--paper); font-size: 0.8125rem; }
+
+  .up-next { position: absolute; right: 20px; bottom: 96px; width: min(320px, calc(100% - 40px)); padding: 14px; background: rgb(21 19 43 / 0.95); border: 1px solid var(--ink-3); border-radius: var(--radius-m); display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; animation: rise 0.25s var(--ease-out); }
+  .up-next img { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-s); background: var(--ink-3); }
+  .up-next p { margin: 0; font-size: 0.8125rem; color: var(--paper-dim); }
+  .up-next strong { display: block; color: var(--paper); font-size: 0.9375rem; }
+  .up-next .actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+  /* Now playing */
+  .now { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; padding-top: 22px; padding-bottom: 22px; border-bottom: 1px solid var(--ink-3); }
+  .now-show { color: var(--paper-dim); font-weight: 500; }
+  .now h1 { margin: 2px 0 6px; font-family: var(--display); font-weight: 900; letter-spacing: -0.02em; font-size: clamp(1.75rem, 3.4vw, 2.5rem); line-height: 1.05; }
+  .status { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: var(--radius-s); font-size: 0.75rem; font-weight: 700; }
+  .chip-mn { background: var(--marker); color: var(--marker-ink); }
+  .chip-none { background: var(--ink-3); color: var(--paper-dim); }
+  .chip-flag { background: rgb(255 122 165 / 0.16); color: var(--sakura); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .timing { display: inline-flex; align-items: center; padding: 3px; gap: 2px; background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: var(--radius-m); }
+  .timing > span:first-child { padding: 0 8px 0 10px; font-size: 0.8125rem; color: var(--paper-dim); }
+  .timing button { border: 0; background: none; min-height: 34px; padding: 0 10px; border-radius: 6px; font-weight: 600; color: var(--paper-dim); }
+  .timing button:hover { color: var(--paper); background: var(--ink-3); }
+  .timing .value { display: inline-grid; place-items: center; min-width: 54px; font-weight: 700; color: var(--marker); font-variant-numeric: tabular-nums; }
+  .nav-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 16px; border-radius: var(--radius-m); border: 1px solid var(--ink-3); background: none; font-weight: 600; }
+  .nav-btn:hover:not(:disabled) { background: var(--ink-2); }
+  .nav-btn.primary { background: var(--marker); border-color: var(--marker); color: var(--marker-ink); }
+  .nav-btn.primary:hover:not(:disabled) { background: #ffe06e; }
+
+  /* Episode grid */
+  .episodes { padding-top: 28px; padding-bottom: 64px; }
+  .episodes-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 16px; }
+  .episodes-head h2 { margin: 0; font-size: 1.1875rem; }
+  .ranges { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  .ranges button { height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--ink-3); background: none; font-size: 0.8125rem; font-weight: 600; }
+  .ranges button[aria-pressed='true'] { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px 16px; }
+  .ep { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+  .ep-art { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-m); overflow: hidden; background: var(--ink-2); }
+  .ep-art img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s ease, filter 0.2s ease; }
+  .ep-art img.is-loaded { opacity: 1; }
+  .ep-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgb(7 6 26 / 0.85), transparent 55%); }
+  .ep-num { position: absolute; left: 12px; bottom: 8px; z-index: 1; font-family: var(--display); font-size: 1.75rem; line-height: 1; text-shadow: 0 2px 12px rgb(0 0 0 / 0.5); }
+  .ep-art .chip { position: absolute; right: 8px; top: 8px; z-index: 1; }
+  .ep-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; z-index: 1; background: rgb(255 255 255 / 0.18); }
+  .ep-progress span { display: block; height: 100%; background: var(--marker); transform-origin: left; }
+  .ep-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 0.8125rem; color: var(--paper-dim); }
+  .ep-meta strong { color: var(--paper); font-weight: 600; font-size: 0.9375rem; }
+  .ep-flag { color: var(--sakura); white-space: nowrap; }
+  .ep[aria-current='true'] .ep-art { box-shadow: 0 0 0 3px var(--marker); }
+  .ep[aria-current='true'] .ep-num { color: var(--marker); }
+  @media (hover: hover) { .ep:hover .ep-art img { filter: brightness(1.15); } .ep:hover .ep-meta strong { color: var(--marker); } }
+  .ep:focus-visible { box-shadow: none; }
+  .ep:focus-visible .ep-art { box-shadow: var(--focus); }
+
+  /* Check drawer */
+  .scrim { position: fixed; inset: 0; z-index: 20; background: rgb(7 6 26 / 0.55); opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 21; width: min(400px, 100vw); display: flex; flex-direction: column; background: var(--ink); border-left: 1px solid var(--ink-3); transform: translateX(100%); transition: transform 0.28s var(--ease-out); visibility: hidden; }
+  .drawer-open .scrim { opacity: 1; pointer-events: auto; }
+  .drawer-open .drawer { transform: none; visibility: visible; }
+  .drawer header { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid var(--ink-3); }
+  .drawer h2 { margin: 0; font-size: 1.0625rem; }
+  .drawer .close { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--ink-3); background: none; font-size: 1.25rem; line-height: 1; }
+  .flags { list-style: none; margin: 0; padding: 12px; overflow-y: auto; }
+  .flag { display: block; width: 100%; margin-bottom: 8px; padding: 12px 14px; border: 0; border-radius: var(--radius-m); background: var(--ink-2); text-align: left; }
+  .flag:hover { background: var(--ink-3); }
+  .flag.is-near { box-shadow: inset 3px 0 0 var(--marker); background: var(--ink-3); }
+  .flag time { color: var(--marker); font-weight: 700; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+  .flag .src { display: block; margin-top: 4px; color: var(--paper-dim); font-size: 0.8125rem; }
+  .flag .mn { display: block; margin-top: 2px; font-weight: 500; }
+  .flag .why { display: block; margin-top: 6px; color: var(--sakura); font-size: 0.8125rem; }
+  /* ---------- Home ---------- */
+  .logo { text-decoration: none; color: inherit; }
+  .lib-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 24px; padding-top: 28px; padding-bottom: 8px; }
+  .lib-title { margin: 0; font-family: var(--display); font-weight: 900; letter-spacing: -0.02em; font-size: clamp(2rem, 4vw, 3rem); line-height: 1; }
+  .lib-count { margin: 8px 0 0; color: var(--paper-dim); }
+  .lib-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .lib-search-wrap { position: relative; display: flex; align-items: center; }
+  .lib-search-wrap svg { position: absolute; left: 12px; width: 18px; height: 18px; color: var(--paper-dim); pointer-events: none; }
+  .lib-search { width: min(280px, 70vw); height: 42px; padding: 0 14px 0 38px; border: 1px solid var(--ink-3); border-radius: var(--radius-m); background: var(--ink-2); font-size: 0.9375rem; }
+  .lib-search::placeholder { color: var(--paper-dim); }
+  .lib-search:focus { outline: none; border-color: var(--marker); }
+  .seg-sort { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--ink-3); border-radius: var(--radius-m); background: var(--ink-2); }
+  .seg-sort button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--paper-dim); font-size: 0.875rem; font-weight: 600; }
+  .seg-sort button[aria-pressed='true'] { background: var(--ink-4); color: var(--paper); }
+  .lib-section { padding-top: 28px; }
+  .lib-section.is-last { padding-bottom: 72px; }
+
+  /* Top navigation */
+  .top-nav { display: flex; gap: 4px; margin-left: 12px; }
+  .top-nav a { padding: 8px 12px; color: var(--paper-dim); font-weight: 600; text-decoration: none; border-radius: var(--radius-s); }
+  .top-nav a:hover { color: var(--paper); }
+  .top-nav a[aria-current] { color: var(--paper); box-shadow: inset 0 -2px 0 var(--marker); border-radius: 0; }
+
+  /* Home */
+  .home-head { padding-top: 26px; }
+  .greet { margin: 0; font-family: var(--display); font-weight: 900; letter-spacing: -0.02em; font-size: clamp(1.75rem, 3.4vw, 2.5rem); line-height: 1.05; }
+  .spot-wrap { padding-top: 22px; }
+  .spot { --tone: var(--ink-3); display: grid; grid-template-columns: clamp(150px, 18vw, 230px) minmax(0, 1fr); gap: clamp(18px, 3vw, 36px); padding: clamp(16px, 2.4vw, 28px); border-radius: 14px; border: 1px solid var(--ink-3);
+    background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 30%, var(--ink-2)) 0%, var(--ink-2) 55%); animation: spot-in 0.35s var(--ease-out); }
+  @keyframes spot-in { from { opacity: 0.4; } }
+  .spot-poster { aspect-ratio: 2 / 3; border-radius: var(--radius-m); overflow: hidden; background: var(--ink-3); box-shadow: 0 14px 36px rgb(5 4 18 / 0.5); align-self: start; }
+  .spot-poster img { width: 100%; height: 100%; object-fit: cover; }
+  .spot-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; align-self: center; }
+  .spot-title { margin: 0; font-family: var(--display); font-weight: 900; letter-spacing: -0.02em; font-size: clamp(1.6rem, 3.6vw, 2.9rem); line-height: 1.04; text-wrap: balance; }
+  .spot-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--paper-dim); font-weight: 500; }
+  .spot-score { color: var(--marker); font-weight: 700; }
+  .spot-genres { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .spot-genres li { padding: 3px 10px; border-radius: 999px; border: 1px solid rgb(238 235 247 / 0.2); font-size: 0.8125rem; font-weight: 500; }
+  .spot-desc { margin: 0; max-width: 68ch; color: rgb(238 235 247 / 0.82); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .spot-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 4px; }
+  .spot-play svg { width: 18px; height: 18px; }
+  .spot-have { color: var(--paper-dim); font-size: 0.875rem; }
+  .spot-nav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; }
+  .ctl-round { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--ink-3); background: none; color: var(--paper); }
+  .ctl-round:hover { background: var(--ink-2); }
+  .ctl-round svg { width: 18px; height: 18px; }
+  .spot-dots { display: flex; gap: 8px; }
+  .spot-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 4px; background: var(--ink-4); transition: width 0.2s var(--ease-out), background-color 0.2s ease; }
+  .spot-dots button[aria-current='true'] { width: 22px; background: var(--marker); }
+  .strip.strip-posters { grid-auto-columns: minmax(150px, 180px); }
+  .strip > li { list-style: none; }
+  .art-fill { position: absolute; inset: 0; overflow: hidden; }
+  .art-fill > img { width: 100%; height: 100%; object-fit: cover; }
+  .art-fill > .art-bg { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; opacity: 1; filter: blur(20px) brightness(0.5) saturate(1.2); }
+  .art-fill > .art-poster { position: absolute; top: 8%; left: 50%; width: auto; height: 84%; aspect-ratio: 2 / 3; object-fit: cover; opacity: 1; transform: translateX(-50%); border-radius: 6px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.55); }
+  .strip-wide .ep-meta { margin-top: 8px; }
+  @media (max-width: 720px) {
+    .top-nav { margin-left: 0; }
+    .spot { grid-template-columns: 110px minmax(0, 1fr); }
+    .spot-desc { -webkit-line-clamp: 4; grid-column: 1 / -1; }
+    .spot-body { align-self: start; }
+    .strip.strip-posters { grid-auto-columns: minmax(130px, 42vw); }
+  }
+  .lib-section h2 { margin: 0 0 14px; font-size: 1.1875rem; }
+
+  /* Continue watching */
+  .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 300px); gap: 16px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: thin; }
+  .resume { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+  .resume-art { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-m); overflow: hidden; background: var(--ink-2); }
+  .resume-art img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s ease, filter 0.2s ease; }
+  .resume-art img.is-loaded { opacity: 1; }
+  .resume-play, .tile-play { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: var(--marker); color: var(--marker-ink); opacity: 0; transform: scale(0.85); transition: opacity 0.18s ease, transform 0.18s var(--ease-out); }
+  .resume-play svg, .tile-play svg { width: 22px; height: 22px; margin-left: 3px; }
+  .resume-info { display: flex; flex-direction: column; margin-top: 8px; min-width: 0; }
+  .resume-info strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .resume-info span { font-size: 0.8125rem; color: var(--paper-dim); }
+
+  /* Show shelf */
+  .shelf { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 28px 20px; }
+  .tile { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+  .tile-art { position: relative; aspect-ratio: 2 / 3; margin-bottom: 8px; border-radius: var(--radius-m); overflow: hidden; background: var(--ink-2); box-shadow: 0 10px 30px rgb(5 4 18 / 0.35); transition: transform 0.2s var(--ease-out); }
+  .tile-art img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s ease, filter 0.2s ease; }
+  .tile-art img.is-loaded { opacity: 1; }
+  .tile-art .chip-new { position: absolute; left: 8px; top: 8px; }
+  .tile-art .tile-chip { position: absolute; right: 8px; top: 8px; }
+  .tile-ep { position: absolute; left: 8px; bottom: 10px; padding: 3px 8px; border-radius: var(--radius-s); background: rgb(7 6 26 / 0.85); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.02em; }
+  .tile-art .ep-progress { z-index: 1; }
+  .chip-new { background: var(--sakura); color: var(--ink); }
+  .tile strong { font-size: 0.9375rem; font-weight: 600; line-height: 1.3; }
+  .tile-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.8125rem; color: var(--paper-dim); }
+  .tile-mn { padding: 0 6px; border-radius: 3px; background: var(--marker); color: var(--marker-ink); font-size: 0.6875rem; font-weight: 800; line-height: 1.6; }
+  .shelf-empty { margin: 8px 0 0; color: var(--paper-dim); }
+  @media (hover: hover) {
+    .tile:hover .tile-art { transform: translateY(-3px); }
+    .tile:hover img, .resume:hover img { filter: brightness(0.8); }
+    .tile:hover .tile-play, .resume:hover .resume-play { opacity: 1; transform: none; }
+    .tile:hover strong { color: var(--marker); }
+  }
+  .tile:focus-visible, .resume:focus-visible { box-shadow: none; }
+  .tile:focus-visible .tile-art, .resume:focus-visible .resume-art { box-shadow: var(--focus); }
+  .tile:focus-visible .tile-play, .resume:focus-visible .resume-play { opacity: 1; transform: none; }
+  .ep-title { display: flex; flex-direction: column; min-width: 0; }
+  .ep-title small { color: var(--paper-dim); font-size: 0.75rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 720px) {
+    .lib-tools { width: 100%; }
+    .lib-search-wrap { flex: 1; }
+    .lib-search { width: 100%; }
+    .shelf { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 22px 14px; }
+    .strip { grid-auto-columns: minmax(220px, 78vw); }
+  }
+
+  .empty { padding: 72px var(--gutter); text-align: center; color: var(--paper-dim); }
+  .empty strong { display: block; color: var(--paper); font-size: 1.25rem; margin-bottom: 8px; }
+
+  @media (max-width: 720px) {
+    .logo span:last-child { display: none; }
+    .check-btn .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .ctl.skip, .volume input, .speed-wrap { display: none; }
+    .now { align-items: flex-start; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 12px; }
+    .ep-num { font-size: 1.375rem; }
+    .up-next { bottom: 64px; right: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap top">
+  <a class="logo" href="#/" aria-label="Koma Player home"><span class="logo-mark" aria-hidden="true">コマ</span><span>Koma</span></a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="#/" id="nav-home">Home</a>
+    <a href="#/library" id="nav-library">Library</a>
+  </nav>
+  <label class="show-pick"><span class="sr-only">Show</span><select id="show"></select></label>
+  <button class="check-btn" id="open-check" disabled aria-haspopup="dialog">
+    <span class="label">Lines to check</span><span class="count" id="check-count">0</span>
+  </button>
+</div>
+
+<div id="app"><div class="empty"><strong>Loading your library…</strong></div></div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+  <header><h2 id="drawer-title">Lines to check</h2><button class="close" id="close-check" aria-label="Close">×</button></header>
+  <ol class="flags" id="flags"></ol>
+</aside>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s)
+const h = (tag, props = {}, ...kids) => {
+  const el = Object.assign(document.createElement(tag), props)
+  for (const k of kids) if (k != null) el.append(k)
+  return el
+}
+const fmt = (t) => (isFinite(t) ? new Date(Math.max(0, t) * 1000).toISOString().slice(t >= 3600 ? 11 : 14, 19) : '0:00').replace(/^0(?=\d:)/, '')
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('player:' + k)) } catch { return null } },
+  set(k, v) { try { localStorage.setItem('player:' + k, JSON.stringify(v)) } catch {} },
+}
+const hosted = location.hostname === 'iamurhope0827-jpg.github.io'
+const localOrigin = hosted ? 'http://127.0.0.1:5200' : ''
+const endpoint = (path) => localOrigin + path
+let localConnected = true
+
+const enc = (p) => p.split('/').map(encodeURIComponent).join('/')
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const RANGE = 50
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2]
+
+const ICON = {
+  play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>',
+  pause: '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/>',
+  back: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6.2 2.8v4.4h4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.4 10.2l3.6 1.8-3.6 1.8z" fill="currentColor"/>',
+  fwd: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17.8 2.8v4.4h-4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.6 10.2L10 12l3.6 1.8z" fill="currentColor"/>',
+  vol: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  cc: '<rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.5 10.3a2.2 2.2 0 1 0 0 3.4M17 10.3a2.2 2.2 0 1 0 0 3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  chevL: '<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  chevR: '<path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  search: '<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  exitFull: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+}
+const icon = (name) => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  s.setAttribute('viewBox', '0 0 24 24')
+  s.setAttribute('aria-hidden', 'true')
+  s.innerHTML = ICON[name]
+  return s
+}
+
+let shows = []
+let show = null
+let ep = null
+let offset = 0
+let lang = 'mn'
+let flags = []
+let range = 0
+let nextTimer = null
+let player = null
+
+async function init() {
+  try {
+    const response = await fetch(endpoint('/library'), hosted ? { signal: AbortSignal.timeout(4000) } : {})
+    if (!response.ok) throw new Error(`Library request failed (${response.status})`)
+    shows = await response.json()
+  } catch (error) {
+    if (!hosted) throw error
+    localConnected = false
+    const response = await fetch('./koma-library.json')
+    if (!response.ok) throw new Error(`Catalog request failed (${response.status})`)
+    const snapshot = await response.json()
+    shows = snapshot.shows
+    for (const [name, data] of Object.entries(snapshot.metadata)) metaCache.set(name, Promise.resolve(data))
+  }
+  if (!shows.length) {
+    $('#app').replaceChildren(h('div', { className: 'empty' }, h('strong', { textContent: 'No episodes found' }),
+      'Put each show in its own folder with its video files, and the Mongolian subtitles in a “mn” folder inside it.'))
+    $('#show').hidden = true
+    return
+  }
+  for (const s of shows) for (const e of s.episodes) e.show = s
+  const sel = $('#show')
+  shows.forEach((s, i) => sel.add(new Option(s.name, i)))
+  sel.onchange = () => play(resumeEpisode(shows[sel.value]), false)
+  lang = store.get('lang') || 'mn'
+  window.addEventListener('hashchange', route)
+  route()
+}
+
+/* ---------- Routing: #/ is home, #/watch/<video> plays an episode ---------- */
+let autoplayNext = false
+function play(e, autoplay = true, check = false) {
+  autoplayNext = autoplay
+  const hash = '#/watch/' + encodeURIComponent(e.video) + (check ? '?check' : '')
+  if (location.hash === hash) route()
+  else location.hash = hash
+}
+
+function route() {
+  const m = location.hash.match(/^#\/watch\/([^?]+)(\?check)?$/)
+  const video = m && decodeURIComponent(m[1])
+  const e = video && shows.flatMap((s) => s.episodes).find((x) => x.video === video)
+  const page = e ? 'watch' : location.hash.startsWith('#/library') ? 'library' : 'home'
+  $('#nav-home').toggleAttribute('aria-current', page === 'home')
+  $('#nav-library').toggleAttribute('aria-current', page === 'library')
+  if (page === 'watch' && !localConnected) {
+    leaveWatch(`${e.show.name} · Koma Player`)
+    $('#app').replaceChildren(h('div', { className: 'empty' },
+      h('strong', { textContent: 'Connect to your Koma player' }),
+      'Start Koma on this computer and allow local network access in your browser.',
+      h('button', { textContent: 'Retry', onclick: () => location.reload() })))
+  } else if (page === 'watch') renderWatch(e, autoplayNext, !!m[2])
+  else if (page === 'library') renderLibrary()
+  else renderHome()
+  autoplayNext = false
+}
+
+function resumeEpisode(s) {
+  return s.episodes.find((e) => e.video === store.get('last:' + s.name)) || s.episodes[0]
+}
+
+const hasLang = (e, l) => e.tracks.some((t) => t.lang === l)
+
+function progressOf(e) {
+  const pos = store.get('pos:' + e.video), dur = store.get('dur:' + e.video)
+  return pos && dur ? Math.min(1, pos / dur) : 0
+}
+
+const metaCache = new Map()
+function showMeta(name) {
+  if (!metaCache.has(name)) metaCache.set(name, fetch(endpoint('/meta/' + encodeURIComponent(name))).then((r) => r.json()).catch(() => ({})))
+  return metaCache.get(name)
+}
+
+function setChrome(watching) {
+  $('#show').parentElement.hidden = !watching
+  $('#open-check').hidden = !watching
+  document.body.classList.remove('drawer-open')
+}
+
+function leaveWatch(title) {
+  clearTimeout(nextTimer)
+  player?.destroy()
+  player = null
+  ep = null
+  setChrome(false)
+  document.title = title
+}
+
+const cleanText = (s = '') => s.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\(Source:[^)]*\)/i, '').replace(/\s+/g, ' ').trim()
+
+function greeting() {
+  const hr = new Date().getHours()
+  return hr >= 5 && hr < 11 ? 'Өглөөний мэнд' : hr >= 11 && hr < 17 ? 'Өдрийн мэнд' : 'Оройн мэнд'
+}
+
+/* ---------- Home: spotlight and rows ---------- */
+async function renderHome() {
+  leaveWatch('Koma Player')
+  const all = shows.flatMap((s) => s.episodes)
+  const seenAt = (e) => store.get('at:' + e.video) || 0
+  const started = all.filter((e) => { const p = progressOf(e); return p > 0.01 && p < 0.95 }).sort((a, b) => seenAt(b) - seenAt(a))
+  const newest = [...all].sort((a, b) => (b.added || 0) - (a.added || 0))
+
+  const metas = new Map(await Promise.all(shows.map(async (s) => [s, await showMeta(s.name)])))
+  if (!location.hash.match(/^#?\/?$/) && location.hash !== '#/') return // navigated away while loading
+
+  // Spotlight order: the show you're in the middle of, then the newest additions.
+  const order = [...new Set([...started.map((e) => e.show), ...newest.map((e) => e.show)])].slice(0, 6)
+
+  const head = h('header', { className: 'wrap home-head' },
+    h('h1', { className: 'greet', textContent: greeting() }),
+    h('p', { className: 'lib-count', textContent: started.length
+      ? `${started.length} ${started.length === 1 ? 'episode' : 'episodes'} in progress, ${shows.length} ${shows.length === 1 ? 'show' : 'shows'} with Mongolian subtitles`
+      : `${shows.length} ${shows.length === 1 ? 'show' : 'shows'} with Mongolian subtitles, ready to watch` }))
+
+  const sections = [head, spotlight(order, metas)]
+  if (started.length) sections.push(row('Continue watching', started.slice(0, 12).map(resumeCard), 'wide'))
+  sections.push(row('New episodes', newest.slice(0, 12).map(episodePoster), 'posters'))
+
+  // Genre and rating rows only once there are enough shows for them to differ from each other;
+  // a small library gets one row with everything instead of the same posters repeated.
+  const byGenre = new Map()
+  for (const s of shows) for (const g of metas.get(s).genres || []) byGenre.set(g, [...(byGenre.get(g) || []), s])
+  const genres = shows.length >= 5
+    ? [...byGenre].filter(([, list]) => list.length >= 2 && list.length < shows.length).sort((a, b) => b[1].length - a[1].length).slice(0, 3)
+    : []
+  const rated = shows.filter((s) => metas.get(s).averageScore).sort((a, b) => metas.get(b).averageScore - metas.get(a).averageScore)
+  if (!genres.length) sections.push(row('All shows', shows.map(showTile), 'posters'))
+  for (const [g, list] of genres) sections.push(row(g, list.map(showTile), 'posters'))
+  if (shows.length >= 6) sections.push(row('Top rated', rated.slice(0, 12).map(showTile), 'posters'))
+
+  sections.at(-1).classList.add('is-last')
+  $('#app').replaceChildren(...sections)
+  window.scrollTo(0, 0)
+}
+
+function row(title, items, kind) {
+  return h('section', { className: 'wrap lib-section', ariaLabel: title },
+    h('h2', { textContent: title }),
+    h('div', { className: `strip strip-${kind}` }, ...items))
+}
+
+// One show at a time: poster, details, synopsis, play. Arrows and dots switch shows.
+function spotlight(order, metas) {
+  let i = 0
+  const box = h('section', { className: 'wrap spot-wrap', ariaLabel: 'Spotlight', ariaRoleDescription: 'carousel' })
+  const draw = () => {
+    const s = order[i]
+    const m = metas.get(s) || {}
+    const e = resumeEpisode(s)
+    const p = progressOf(e)
+    const poster = h('img', { alt: '', src: m.coverImage?.extraLarge || endpoint('/thumb/' + enc(s.episodes[0].video)) })
+    const facts = [m.seasonYear, m.format === 'TV' ? 'TV series' : m.format, m.episodes ? `${m.episodes} episodes` : null].filter(Boolean)
+    const card = h('div', { className: 'spot' },
+      h('div', { className: 'spot-poster' }, poster),
+      h('div', { className: 'spot-body' },
+        h('h2', { className: 'spot-title', textContent: s.name }),
+        h('div', { className: 'spot-facts' },
+          m.averageScore ? h('span', { className: 'spot-score', textContent: `★ ${(m.averageScore / 10).toFixed(1)}` }) : null,
+          ...facts.map((f) => h('span', { textContent: f }))),
+        m.genres?.length ? h('ul', { className: 'spot-genres' }, ...m.genres.slice(0, 4).map((g) => h('li', { textContent: g }))) : null,
+        m.description ? h('p', { className: 'spot-desc', textContent: cleanText(m.description) }) : null,
+        h('div', { className: 'spot-actions' },
+          h('button', { className: 'nav-btn primary spot-play', onclick: () => play(e) }, icon('play'), p > 0.01 ? `Resume episode ${e.number}` : `Play episode ${e.number}`),
+          h('button', { className: 'nav-btn', textContent: 'Episodes', onclick: () => play(e, false) }),
+          h('span', { className: 'spot-have', textContent: `${s.episodes.length} ${s.episodes.length === 1 ? 'episode' : 'episodes'} here` }),
+          s.episodes.some((x) => hasLang(x, 'mn')) ? h('span', { className: 'tile-mn', textContent: 'МН' }) : null)))
+    if (m.coverImage?.color) card.style.setProperty('--tone', m.coverImage.color)
+    const nav = order.length > 1 ? h('div', { className: 'spot-nav' },
+      h('button', { className: 'ctl-round', ariaLabel: 'Previous show', onclick: () => { i = (i - 1 + order.length) % order.length; draw() } }, icon('chevL')),
+      h('div', { className: 'spot-dots' }, ...order.map((x, k) => {
+        const d = h('button', { ariaLabel: `Show ${x.name}`, onclick: () => { i = k; draw() } })
+        d.setAttribute('aria-current', k === i)
+        return d
+      })),
+      h('button', { className: 'ctl-round', ariaLabel: 'Next show', onclick: () => { i = (i + 1) % order.length; draw() } }, icon('chevR'))) : null
+    box.replaceChildren(card, nav ?? '')
+  }
+  draw()
+  return box
+}
+
+/* ---------- Library: every show, searchable ---------- */
+function renderLibrary() {
+  leaveWatch('Library | Koma Player')
+
+  const all = shows.flatMap((s) => s.episodes)
+  const seenAt = (e) => store.get('at:' + e.video) || 0
+  const started = all.filter((e) => { const p = progressOf(e); return p > 0.01 && p < 0.95 }).sort((a, b) => seenAt(b) - seenAt(a))
+  const withMn = all.filter((e) => hasLang(e, 'mn')).length
+
+  // Library header: title, counts, search and sort.
+  let query = ''
+  let sort = store.get('homeSort') || 'recent'
+  const grid = h('ul', { className: 'shelf' })
+  const empty = h('p', { className: 'shelf-empty', hidden: true })
+  const fill = () => {
+    const q = query.trim().toLowerCase()
+    const list = shows
+      .filter((s) => !q || s.name.toLowerCase().includes(q))
+      .sort(sort === 'az' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => addedAt(b) - addedAt(a) || a.name.localeCompare(b.name))
+    grid.replaceChildren(...list.map(showTile))
+    empty.hidden = list.length > 0
+    empty.textContent = `No shows match “${query.trim()}”.`
+  }
+  const search = h('input', { type: 'search', className: 'lib-search', placeholder: 'Search your shows', ariaLabel: 'Search your shows', oninput: () => { query = search.value; fill() } })
+  const sortBtns = [['recent', 'Recently added'], ['az', 'A–Z']].map(([value, label]) => {
+    const b = h('button', { textContent: label, onclick: () => {
+      sort = value
+      store.set('homeSort', value)
+      sortBtns.forEach((x) => x.setAttribute('aria-pressed', x === b))
+      fill()
+    } })
+    b.setAttribute('aria-pressed', sort === value)
+    return b
+  })
+
+  const head = h('header', { className: 'wrap lib-head' },
+    h('div', {},
+      h('h1', { className: 'lib-title', textContent: 'Library' }),
+      h('p', { className: 'lib-count', textContent: `${shows.length} ${shows.length === 1 ? 'show' : 'shows'}, ${all.length} ${all.length === 1 ? 'episode' : 'episodes'}, ${withMn} with Mongolian subtitles` })),
+    h('div', { className: 'lib-tools' },
+      h('label', { className: 'lib-search-wrap' }, icon('search'), search),
+      h('div', { className: 'seg-sort', role: 'group', ariaLabel: 'Sort' }, ...sortBtns)))
+
+  const sections = [head, h('section', { className: 'wrap lib-section is-last', ariaLabel: 'Shows' }, grid, empty)]
+
+  fill()
+  $('#app').replaceChildren(...sections)
+  window.scrollTo(0, 0)
+  if (shows.length > 8) search.focus()
+}
+
+const addedAt = (s) => Math.max(...s.episodes.map((e) => e.added || 0))
+
+// A started episode: thumbnail, show, episode, time left.
+function resumeCard(e) {
+  const p = progressOf(e)
+  const dur = store.get('dur:' + e.video)
+  const left = dur ? Math.max(1, Math.round((dur * (1 - p)) / 60)) : null
+  const { el: img } = episodeArt(e)
+  const bar = h('span')
+  bar.style.transform = `scaleX(${p})`
+  const btn = h('button', { className: 'resume', onclick: () => play(e) },
+    h('div', { className: 'resume-art' }, img, h('span', { className: 'resume-play' }, icon('play')), h('span', { className: 'ep-progress' }, bar)),
+    h('div', { className: 'resume-info' },
+      h('strong', { textContent: e.show.name }),
+      h('span', { textContent: `Episode ${e.number}${left ? `, ${left} min left` : ''}` })))
+  btn.ariaLabel = `Resume ${e.show.name} episode ${e.number}`
+  return btn
+}
+
+// A show: poster (AniList cover, else a frame from the first episode), title, episode counts.
+function showTile(s) {
+  const mn = s.episodes.filter((e) => hasLang(e, 'mn')).length
+  const watched = s.episodes.filter((e) => progressOf(e) >= 0.95).length
+  const isNew = Date.now() - addedAt(s) < 3 * 86400000
+  const img = h('img', { alt: '', loading: 'lazy', src: endpoint('/thumb/' + enc(s.episodes[0].video)) })
+  img.onload = () => img.classList.add('is-loaded')
+  const art = h('div', { className: 'tile-art' }, img,
+    h('span', { className: 'tile-play' }, icon('play')),
+    isNew ? h('span', { className: 'chip chip-new', textContent: 'New' }) : null)
+  showMeta(s.name).then((m) => {
+    if (m.coverImage?.color) art.style.background = m.coverImage.color
+    if (!m.coverImage?.extraLarge) return
+    img.classList.remove('is-loaded')
+    img.src = m.coverImage.extraLarge
+  })
+  const count = `${s.episodes.length} ${s.episodes.length === 1 ? 'episode' : 'episodes'}`
+  const btn = h('button', { className: 'tile', onclick: () => play(resumeEpisode(s), false) },
+    art,
+    h('strong', { textContent: s.name }),
+    h('span', { className: 'tile-meta' },
+      watched ? `${watched} of ${count} watched` : count,
+      mn ? h('span', { className: 'tile-mn', textContent: mn === s.episodes.length ? 'МН' : `МН ${mn}` }) : null))
+  btn.ariaLabel = `${s.name}, ${count}, ${mn} with Mongolian subtitles`
+  return h('li', {}, btn)
+}
+
+/* ---------- Watch ---------- */
+function renderWatch(e, autoplay, check) {
+  clearTimeout(nextTimer)
+  player?.destroy()
+  show = e.show
+  setChrome(true)
+  $('#show').value = shows.indexOf(show)
+  document.title = `${show.name}: Episode ${e.number}`
+  ep = e
+  offset = store.get('offset:' + e.video) || 0
+  store.set('last', e.video)
+  store.set('last:' + show.name, e.video)
+  range = Math.floor(show.episodes.indexOf(e) / RANGE)
+  if (lang !== 'off' && !hasLang(e, lang)) lang = hasLang(e, 'mn') ? 'mn' : hasLang(e, 'en') ? 'en' : 'off'
+
+  const i = show.episodes.indexOf(e)
+  const prev = show.episodes[i - 1], next = show.episodes[i + 1]
+  player = createPlayer(e, { autoplay, next })
+
+  const navBtn = (target, label, primary) => {
+    const b = h('button', { className: 'nav-btn' + (primary ? ' primary' : ''), textContent: label, disabled: !target })
+    if (target) b.onclick = () => play(target)
+    return b
+  }
+  const offsetValue = h('span', { className: 'value', id: 'offset' })
+  const shift = (d) => { offset = Math.round((offset + d) * 10) / 10; applyOffset() }
+
+  const now = h('section', { className: 'wrap now', ariaLabel: 'Now playing' },
+    h('div', {},
+      h('div', { className: 'now-show', textContent: show.name }),
+      h('h1', { textContent: `Episode ${e.number}` }),
+      h('div', { className: 'status' },
+        h('span', { className: 'chip ' + (hasLang(e, 'mn') ? 'chip-mn' : 'chip-none'), textContent: hasLang(e, 'mn') ? 'Mongolian subtitles' : 'No Mongolian subtitles yet' }),
+        e.flags ? h('span', { className: 'chip chip-flag', textContent: `${e.flags} ${e.flags === 1 ? 'line' : 'lines'} to check` }) : null)),
+    h('div', { className: 'controls' },
+      h('div', { className: 'timing', role: 'group', ariaLabel: 'Subtitle timing' },
+        h('span', { textContent: 'Timing' }),
+        h('button', { textContent: '−0.1s', ariaLabel: 'Show subtitles 0.1 seconds earlier', onclick: () => shift(-0.1) }),
+        offsetValue,
+        h('button', { textContent: '+0.1s', ariaLabel: 'Show subtitles 0.1 seconds later', onclick: () => shift(0.1) })),
+      navBtn(prev, 'Previous'),
+      navBtn(next, 'Next episode', true)))
+
+  $('#app').replaceChildren(h('section', { className: 'stage' }, player.el), now, episodesSection())
+  window.scrollTo(0, 0)
+  applyOffset()
+  loadFlags(e).then(() => { if (check && flags.length && ep === e) openDrawer() })
+}
+
+/* ---------- The player ---------- */
+function createPlayer(e, { autoplay, next }) {
+  const video = h('video', { preload: 'metadata', playsInline: true, crossOrigin: hosted ? 'anonymous' : null })
+  video.volume = store.get('volume') ?? 1
+  video.muted = store.get('muted') ?? false
+  video.playbackRate = store.get('speed') ?? 1
+  e.tracks.forEach((t) => {
+    const track = h('track', { kind: 'subtitles', label: t.label, srclang: t.lang, src: endpoint('/subs/' + enc(t.file)) })
+    track.addEventListener('load', applyOffset)
+    video.append(track)
+  })
+
+  const subs = h('div', { className: 'subs', ariaLive: 'off' })
+  const bigPlay = h('button', { className: 'big-play', ariaLabel: 'Play' }, icon('play'))
+  const flashL = h('div', { className: 'seek-flash left', textContent: '−10s' })
+  const flashR = h('div', { className: 'seek-flash right', textContent: '+10s' })
+
+  // Timeline
+  const played = h('div', { className: 'played' })
+  const buffered = h('div', { className: 'buffered' })
+  const knob = h('div', { className: 'knob' })
+  const hoverTime = h('div', { className: 'hover-time' })
+  const timeline = h('div', { className: 'timeline', tabIndex: 0, role: 'slider', ariaLabel: 'Seek' },
+    h('div', { className: 'track' }, buffered, played, knob), hoverTime)
+
+  const playBtn = h('button', { className: 'ctl', ariaLabel: 'Play' }, icon('play'))
+  const backBtn = h('button', { className: 'ctl skip', ariaLabel: 'Back 10 seconds' }, icon('back'))
+  const fwdBtn = h('button', { className: 'ctl skip', ariaLabel: 'Forward 10 seconds' }, icon('fwd'))
+  const muteBtn = h('button', { className: 'ctl', ariaLabel: 'Mute' }, icon('vol'))
+  const volume = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: video.muted ? 0 : video.volume, ariaLabel: 'Volume' })
+  const time = h('div', { className: 'time' })
+  const ccBadge = h('span', { className: 'badge' })
+  const ccBtn = h('button', { className: 'ctl', ariaLabel: 'Subtitles', ariaHasPopup: 'menu' }, icon('cc'), ccBadge)
+  const speedBtn = h('button', { className: 'ctl text', ariaLabel: 'Playback speed', ariaHasPopup: 'menu' })
+  const fullBtn = h('button', { className: 'ctl', ariaLabel: 'Full screen' }, icon('full'))
+  const ccWrap = h('div', { className: 'menu-wrap' }, ccBtn)
+  const speedWrap = h('div', { className: 'menu-wrap speed-wrap' }, speedBtn)
+
+  const bar = h('div', { className: 'bar' },
+    timeline,
+    h('div', { className: 'row' },
+      playBtn, backBtn, fwdBtn,
+      h('div', { className: 'volume' }, muteBtn, volume),
+      time,
+      h('span', { className: 'spacer' }),
+      ccWrap, speedWrap, fullBtn))
+
+  const subLook = () => `sub-${store.get('subStyle') || 'outline'} sub-${store.get('subSize') || 'medium'}`
+  const el = h('div', { className: `player show-controls ${subLook()}` },
+    video, subs, h('div', { className: 'spinner' }), flashL, flashR, bigPlay, bar)
+
+  // .mkv and other formats the browser can't play are converted once by the server; show progress meanwhile.
+  let prepTimer = null
+  const attachSource = () => { video.src = endpoint('/video/' + enc(e.video)) }
+  if (e.prep && !e.ready) {
+    const bar = h('span')
+    const pct = h('strong', { textContent: '0%' })
+    const note = h('p', { textContent: 'Making a copy this browser can play. This happens once per episode.' })
+    const bg = h('img', { alt: '', src: endpoint('/thumb/' + enc(e.video)) })
+    bg.onerror = () => bg.remove()
+    const panel = h('div', { className: 'prep', role: 'status' }, bg,
+      h('div', { className: 'prep-box' },
+        h('div', { className: 'prep-head' }, h('span', { textContent: 'Getting this episode ready' }), pct),
+        h('div', { className: 'prep-bar' }, bar),
+        note))
+    el.append(panel)
+    el.classList.add('is-preparing')
+    const poll = async () => {
+      try {
+        const job = await (await fetch(endpoint('/prepare/' + enc(e.video)))).json()
+        if (job.state === 'ready') {
+          e.ready = true
+          panel.remove()
+          el.classList.remove('is-preparing')
+          attachSource()
+          return
+        }
+        if (job.state === 'error') {
+          pct.textContent = ''
+          note.textContent = `Couldn’t convert this file: ${job.error || 'ffmpeg failed'}.`
+          panel.classList.add('is-error')
+          return
+        }
+        const p = Math.round((job.progress || 0) * 100)
+        pct.textContent = job.state === 'queued' ? 'Waiting…' : p + '%'
+        bar.style.transform = `scaleX(${job.progress || 0})`
+      } catch {
+        note.textContent = 'Lost contact with the player. Is the black window still open?'
+      }
+      prepTimer = setTimeout(poll, 1000)
+    }
+    poll()
+  } else {
+    attachSource()
+  }
+
+  // Subtitles: read cues from the hidden text track and draw them ourselves.
+  const renderSubs = () => {
+    const track = [...video.textTracks].find((t) => t.language === lang)
+    const cues = track ? [...(track.activeCues || [])] : []
+    subs.className = 'subs lang-' + lang + (cues.some((c) => c.line !== 'auto' && c.line >= 0) ? ' is-top' : '')
+    subs.replaceChildren(...cues.map((c) => h('span', { textContent: c.text })))
+  }
+  const syncTracks = () => {
+    for (const t of video.textTracks) {
+      t.mode = t.language === lang ? 'hidden' : 'disabled'
+      t.oncuechange = renderSubs
+    }
+    ccBadge.textContent = lang === 'mn' ? 'МН' : lang === 'en' ? 'EN' : ''
+    ccBadge.hidden = lang === 'off'
+    renderSubs()
+  }
+  video.textTracks.addEventListener?.('addtrack', syncTracks)
+  syncTracks()
+
+  // Controls visibility
+  let idleTimer = null
+  const showControls = () => {
+    el.classList.add('show-controls')
+    el.classList.remove('is-idle')
+    clearTimeout(idleTimer)
+    if (!video.paused && !el.querySelector('.menu')) {
+      // Full screen is for watching: get the controls out of the way sooner.
+      const delay = document.fullscreenElement ? 1600 : 2600
+      idleTimer = setTimeout(() => { el.classList.remove('show-controls'); el.classList.add('is-idle') }, delay)
+    }
+  }
+  el.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') showControls() })
+  el.addEventListener('focusin', showControls)
+
+  const toggle = () => (video.paused ? video.play().catch(() => {}) : video.pause())
+  const seekBy = (d) => {
+    video.currentTime = Math.min(Math.max(0, video.currentTime + d), video.duration || 0)
+    const f = d < 0 ? flashL : flashR
+    f.textContent = (d < 0 ? '−' : '+') + Math.abs(d) + 's'
+    f.classList.remove('is-on'); void f.offsetWidth; f.classList.add('is-on')
+    showControls()
+  }
+
+  // Click / tap on the picture: mouse toggles play, touch toggles the controls.
+  let lastTap = 0
+  video.addEventListener('pointerup', (ev) => {
+    if (ev.pointerType === 'mouse') { toggle(); return }
+    const now = Date.now()
+    if (now - lastTap < 300) { seekBy(ev.offsetX < el.clientWidth / 2 ? -10 : 10); lastTap = 0; return }
+    lastTap = now
+    el.classList.contains('show-controls') && !video.paused ? (el.classList.remove('show-controls'), el.classList.add('is-idle')) : showControls()
+  })
+  video.addEventListener('dblclick', () => toggleFull())
+  bigPlay.onclick = toggle
+  playBtn.onclick = toggle
+  backBtn.onclick = () => seekBy(-10)
+  fwdBtn.onclick = () => seekBy(10)
+
+  const setPlayIcons = () => {
+    const playing = !video.paused
+    el.classList.toggle('is-playing', playing)
+    playBtn.replaceChildren(icon(playing ? 'pause' : 'play'))
+    playBtn.ariaLabel = playing ? 'Pause' : 'Play'
+    showControls()
+  }
+  video.addEventListener('play', setPlayIcons)
+  video.addEventListener('pause', setPlayIcons)
+  video.addEventListener('waiting', () => el.classList.add('is-waiting'))
+  ;['playing', 'canplay', 'seeked'].forEach((n) => video.addEventListener(n, () => el.classList.remove('is-waiting')))
+
+  // Volume
+  const setVolIcon = () => {
+    const silent = video.muted || video.volume === 0
+    muteBtn.replaceChildren(icon(silent ? 'mute' : 'vol'))
+    muteBtn.ariaLabel = silent ? 'Unmute' : 'Mute'
+    volume.value = silent ? 0 : video.volume
+  }
+  muteBtn.onclick = () => { video.muted = !video.muted; if (!video.muted && video.volume === 0) video.volume = 0.5 }
+  volume.oninput = () => { video.volume = Number(volume.value); video.muted = video.volume === 0 }
+  video.addEventListener('volumechange', () => { setVolIcon(); store.set('volume', video.volume); store.set('muted', video.muted) })
+  setVolIcon()
+
+  // Menus
+  const closeMenus = () => { el.querySelectorAll('.menu').forEach((m) => m.remove()); showControls() }
+  const openMenu = (wrap, title, options, current, onPick) => {
+    const had = wrap.querySelector('.menu')
+    closeMenus()
+    if (had) return
+    const menu = h('div', { className: 'menu', role: 'menu' }, h('h3', { textContent: title }))
+    for (const [value, label, disabled] of options) {
+      const b = h('button', { role: 'menuitemradio', textContent: label, disabled: !!disabled })
+      b.setAttribute('aria-checked', value === current)
+      b.onclick = () => { onPick(value); closeMenus() }
+      menu.append(b)
+    }
+    wrap.append(menu)
+    clearTimeout(idleTimer)
+    menu.querySelector('[aria-checked="true"]')?.focus()
+  }
+  // Subtitle menu: language, size and look in one panel. It stays open while you try styles.
+  ccBtn.onclick = () => {
+    const had = ccWrap.querySelector('.menu')
+    closeMenus()
+    if (had) return
+    const menu = h('div', { className: 'menu sub-menu', role: 'menu', ariaLabel: 'Subtitles' })
+    const group = (title, options, current, onPick) => {
+      const g = h('div', { className: 'group', role: 'group', ariaLabel: title }, h('h3', { textContent: title }))
+      for (const [value, label, disabled, sample] of options) {
+        const b = h('button', { role: 'menuitemradio', disabled: !!disabled },
+          h('span', { className: 'label' }, sample ? h('span', { className: 'sample ' + value, textContent: 'Аа' }) : null, label))
+        b.setAttribute('aria-checked', value === current)
+        b.onclick = () => {
+          onPick(value)
+          g.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', x === b))
+        }
+        g.append(b)
+      }
+      return g
+    }
+    const restyle = () => { el.className = el.className.replace(/\bsub-\w+/g, '').trim() + ' ' + subLook() }
+    menu.append(
+      group('Language', [['mn', 'Монгол', !hasLang(e, 'mn')], ['en', 'English', !hasLang(e, 'en')], ['off', 'Off']], lang,
+        (v) => { lang = v; store.set('lang', v); syncTracks() }),
+      group('Size', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], store.get('subSize') || 'medium',
+        (v) => { store.set('subSize', v); restyle() }),
+      group('Style', [['outline', 'Outline', false, true], ['shadow', 'Soft shadow', false, true], ['box', 'Dark box', false, true], ['yellow', 'Yellow', false, true]],
+        store.get('subStyle') || 'outline', (v) => { store.set('subStyle', v); restyle() }))
+    ccWrap.append(menu)
+    clearTimeout(idleTimer)
+    menu.querySelector('[aria-checked="true"]')?.focus()
+  }
+  const setSpeedLabel = () => (speedBtn.textContent = video.playbackRate + '×')
+  speedBtn.onclick = () => openMenu(speedWrap, 'Speed', SPEEDS.map((s) => [s, s === 1 ? 'Normal' : s + '×']), video.playbackRate,
+    (v) => { video.playbackRate = v; store.set('speed', v); setSpeedLabel() })
+  setSpeedLabel()
+  const onDocDown = (ev) => { if (!ev.target.closest('.menu-wrap')) el.querySelectorAll('.menu').forEach((m) => m.remove()) }
+  document.addEventListener('pointerdown', onDocDown)
+
+  // Full screen
+  const toggleFull = () => {
+    if (document.fullscreenElement) document.exitFullscreen()
+    else if (el.requestFullscreen) el.requestFullscreen().catch(() => {})
+    else video.webkitEnterFullscreen?.()
+  }
+  fullBtn.onclick = toggleFull
+  const onFull = () => {
+    const on = document.fullscreenElement === el
+    fullBtn.replaceChildren(icon(on ? 'exitFull' : 'full'))
+    fullBtn.ariaLabel = on ? 'Exit full screen' : 'Full screen'
+    // Drop focus from the button so no focus ring lingers, then let the idle timer hide the bar.
+    if (document.activeElement && el.contains(document.activeElement)) document.activeElement.blur()
+    showControls()
+  }
+  document.addEventListener('fullscreenchange', onFull)
+
+  // Timeline: progress, buffer, hover time, drag to seek.
+  const pct = (t) => (video.duration ? t / video.duration : 0)
+  const updateTime = () => {
+    const p = pct(video.currentTime)
+    played.style.transform = `scaleX(${p})`
+    knob.style.left = p * 100 + '%'
+    time.replaceChildren(fmt(video.currentTime), h('span', { textContent: ' / ' + fmt(video.duration) }))
+    timeline.ariaValueText = `${fmt(video.currentTime)} of ${fmt(video.duration)}`
+  }
+  const updateBuffer = () => {
+    const b = video.buffered
+    if (b.length) buffered.style.transform = `scaleX(${pct(b.end(b.length - 1))})`
+  }
+  const timeAt = (clientX) => {
+    const r = timeline.getBoundingClientRect()
+    return Math.min(Math.max(0, (clientX - r.left) / r.width), 1) * (video.duration || 0)
+  }
+  const showHover = (clientX) => {
+    const t = timeAt(clientX)
+    const r = timeline.getBoundingClientRect()
+    hoverTime.textContent = fmt(t)
+    hoverTime.style.left = Math.min(Math.max(40, clientX - r.left), r.width - 40) + 'px'
+  }
+  let dragging = false
+  timeline.addEventListener('pointerdown', (ev) => {
+    dragging = true
+    timeline.classList.add('is-dragging')
+    timeline.setPointerCapture(ev.pointerId)
+    video.currentTime = timeAt(ev.clientX)
+    showHover(ev.clientX)
+  })
+  timeline.addEventListener('pointermove', (ev) => {
+    showHover(ev.clientX)
+    if (dragging) { video.currentTime = timeAt(ev.clientX); updateTime() }
+  })
+  const endDrag = () => { dragging = false; timeline.classList.remove('is-dragging') }
+  timeline.addEventListener('pointerup', endDrag)
+  timeline.addEventListener('pointercancel', endDrag)
+  timeline.addEventListener('keydown', (ev) => {
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); ev.stopPropagation(); seekBy(ev.key === 'ArrowLeft' ? -5 : 5) }
+  })
+
+  video.addEventListener('timeupdate', updateTime)
+  video.addEventListener('progress', updateBuffer)
+  video.addEventListener('durationchange', updateTime)
+
+  // Resume, save progress, up next.
+  const saved = store.get('pos:' + e.video)
+  video.addEventListener('loadedmetadata', () => {
+    store.set('dur:' + e.video, video.duration)
+    if (saved && saved < video.duration - 5) video.currentTime = saved
+    updateTime()
+    if (autoplay) video.play().catch(() => {})
+  }, { once: true })
+  let lastSave = 0
+  video.addEventListener('timeupdate', () => {
+    if (Date.now() - lastSave > 3000) {
+      store.set('pos:' + e.video, video.currentTime)
+      store.set('at:' + e.video, Date.now())
+      lastSave = Date.now()
+      updateProgress(e)
+    }
+    markNear(video.currentTime)
+  })
+  video.addEventListener('ended', () => {
+    store.set('pos:' + e.video, video.duration); updateProgress(e)
+    if (next) upNext(el, next)
+  })
+  video.addEventListener('error', () => {
+    const mkv = /\.mkv$/i.test(e.video)
+    el.append(h('div', { className: 'stage-msg' }, h('div', {},
+      h('strong', { textContent: mkv ? 'This browser can’t play .mkv files' : 'This video couldn’t be played' }),
+      mkv ? 'Convert it to .mp4 once, then reload:' : 'It may use a codec the browser doesn’t support.',
+      mkv ? h('br') : null,
+      mkv ? h('code', { textContent: 'ffmpeg -i in.mkv -c:v libx264 -c:a aac out.mp4' }) : null)))
+  })
+
+  // Keyboard shortcuts (ignored while typing or in the check drawer).
+  const onKey = (ev) => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return
+    if (/input|select|textarea/i.test(ev.target.tagName) && ev.target !== volume) return
+    if (document.body.classList.contains('drawer-open')) return
+    const k = ev.key.toLowerCase()
+    const handled = {
+      ' ': toggle, k: toggle,
+      arrowleft: () => seekBy(-5), arrowright: () => seekBy(5),
+      j: () => seekBy(-10), l: () => seekBy(10),
+      arrowup: () => { video.muted = false; video.volume = Math.min(1, video.volume + 0.1) },
+      arrowdown: () => { video.volume = Math.max(0, video.volume - 0.1) },
+      m: () => (video.muted = !video.muted),
+      f: toggleFull,
+      c: () => { const order = ['mn', 'en', 'off'].filter((l) => l === 'off' || hasLang(e, l)); lang = order[(order.indexOf(lang) + 1) % order.length]; store.set('lang', lang); syncTracks() },
+      escape: closeMenus,
+    }[k]
+    if (!handled) return
+    if (k === ' ' && ev.target.tagName === 'BUTTON' && ev.target !== playBtn && ev.target !== bigPlay) return
+    ev.preventDefault()
+    handled()
+    showControls()
+  }
+  document.addEventListener('keydown', onKey)
+
+  return {
+    el,
+    video,
+    seek: (t) => { video.currentTime = t; video.play().catch(() => {}); showControls() },
+    destroy() {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onDocDown)
+      document.removeEventListener('fullscreenchange', onFull)
+      clearTimeout(idleTimer)
+      clearTimeout(prepTimer)
+      video.pause()
+      video.removeAttribute('src')
+      video.load()
+    },
+  }
+}
+
+function episodesSection() {
+  const list = show.episodes
+  const ranges = Math.ceil(list.length / RANGE)
+  const withMn = list.filter((x) => hasLang(x, 'mn')).length
+  const head = h('div', { className: 'episodes-head' },
+    h('h2', { textContent: 'Episodes' }),
+    h('span', { className: 'now-show', textContent: `${list.length} ${list.length === 1 ? 'episode' : 'episodes'}, ${withMn} with Mongolian subtitles` }))
+  const grid = h('ol', { className: 'grid' })
+  const fill = () => grid.replaceChildren(...list.slice(range * RANGE, range * RANGE + RANGE).map(card))
+  if (ranges > 1) {
+    const box = h('div', { className: 'ranges', role: 'group', ariaLabel: 'Episode range' })
+    for (let r = 0; r < ranges; r++) {
+      const a = list[r * RANGE].number, b = list[Math.min(list.length, (r + 1) * RANGE) - 1].number
+      const btn = h('button', { textContent: `${a}–${b}` })
+      btn.setAttribute('aria-pressed', r === range)
+      btn.onclick = () => { range = r; [...box.children].forEach((x) => x.setAttribute('aria-pressed', x === btn)); fill() }
+      box.append(btn)
+    }
+    head.append(box)
+  }
+  fill()
+  return h('section', { className: 'wrap episodes', ariaLabel: 'Episodes' }, head, grid)
+}
+
+// Picture for an episode: the frame where you stopped if you've started it. Otherwise a frame from
+// early in the episode, or with poster: true the show's whole poster on a blurred copy of itself
+// (wide AniList banners crop the characters out of a 16:9 card).
+function episodeArt(e, { poster = false } = {}) {
+  const p = progressOf(e)
+  const started = p > 0.01 && p < 0.95
+  const at = started ? Math.floor((store.get('pos:' + e.video) || 0) / 10) * 10 : 0
+  const img = h('img', { alt: '', loading: 'lazy', decoding: 'async', src: endpoint('/thumb/' + enc(e.video)) + (at ? `?t=${at}` : '') })
+  img.onload = () => img.classList.add('is-loaded')
+  img.onerror = () => img.remove()
+  const wrap = h('div', { className: 'art-fill' }, img)
+  if (poster && !started) {
+    showMeta(e.show.name).then((m) => {
+      const src = m.coverImage?.extraLarge
+      if (!src) return
+      const bg = h('img', { alt: '', className: 'art-bg', src })
+      const fg = h('img', { alt: '', className: 'art-poster', src })
+      fg.onload = () => { wrap.replaceChildren(bg, fg); wrap.classList.add('is-poster') }
+      if (m.coverImage.color) wrap.style.background = m.coverImage.color
+    })
+  }
+  return { el: wrap, img, p, started }
+}
+
+// An episode as a vertical poster card: show poster, episode number, МН, progress.
+function episodePoster(e) {
+  const p = progressOf(e)
+  const started = p > 0.01 && p < 0.95
+  const img = h('img', { alt: '', loading: 'lazy', src: endpoint('/thumb/' + enc(e.video)) })
+  img.onload = () => img.classList.add('is-loaded')
+  const bar = h('span')
+  bar.style.transform = `scaleX(${p})`
+  const art = h('div', { className: 'tile-art' }, img,
+    h('span', { className: 'tile-play' }, icon('play')),
+    h('span', { className: 'tile-ep', textContent: `EP ${e.number}` }),
+    hasLang(e, 'mn') ? h('span', { className: 'chip chip-mn tile-chip', textContent: 'МН' }) : null,
+    started ? h('span', { className: 'ep-progress' }, bar) : null)
+  showMeta(e.show.name).then((m) => {
+    if (m.coverImage?.color) art.style.background = m.coverImage.color
+    if (!m.coverImage?.extraLarge) return
+    img.classList.remove('is-loaded')
+    img.src = m.coverImage.extraLarge
+  })
+  const btn = h('button', { className: 'tile', onclick: () => play(e) },
+    art,
+    h('strong', { textContent: e.show.name }),
+    h('span', { className: 'tile-meta', textContent: started ? `Episode ${e.number}, continue` : `Episode ${e.number}` }))
+  btn.ariaLabel = `${e.show.name} episode ${e.number}${hasLang(e, 'mn') ? ', Mongolian subtitles' : ''}`
+  return h('li', {}, btn)
+}
+
+function card(e, { showName = false, poster = false } = {}) {
+  const mn = hasLang(e, 'mn')
+  const { el: img, p, started } = episodeArt(e, { poster })
+  const bar = h('span')
+  bar.style.transform = `scaleX(${p})`
+  const btn = h('button', { className: 'ep', onclick: () => play(e) },
+    h('div', { className: 'ep-art' },
+      img,
+      h('span', { className: 'ep-num', textContent: e.number }),
+      h('span', { className: 'chip ' + (mn ? 'chip-mn' : 'chip-none'), textContent: mn ? 'МН' : 'No subs' }),
+      started ? h('span', { className: 'ep-progress' }, bar) : null),
+    h('div', { className: 'ep-meta' },
+      h('span', { className: 'ep-title' },
+        showName ? h('small', { textContent: e.show.name }) : null,
+        h('strong', { textContent: `Episode ${e.number}` })),
+      e.flags ? h('span', { className: 'ep-flag', textContent: `${e.flags} to check` }) : null))
+  btn.dataset.video = e.video
+  btn.setAttribute('aria-current', e === ep)
+  btn.setAttribute('aria-label', `Episode ${e.number}${mn ? ', Mongolian subtitles' : ', no Mongolian subtitles'}${e.flags ? `, ${e.flags} lines to check` : ''}`)
+  return h('li', {}, btn)
+}
+
+function updateProgress(e) {
+  const bar = $(`.ep[data-video="${CSS.escape(e.video)}"] .ep-progress span`)
+  if (bar) bar.style.transform = `scaleX(${progressOf(e)})`
+}
+
+function upNext(stage, next) {
+  let left = 8
+  const label = h('p', { textContent: `Up next in ${left}s` })
+  const thumb = h('img', { alt: '', src: endpoint('/thumb/' + enc(next.video)) })
+  thumb.onerror = () => (thumb.style.visibility = 'hidden')
+  const box = h('div', { className: 'up-next', role: 'status' },
+    thumb,
+    h('div', {}, label, h('strong', { textContent: `Episode ${next.number}` })),
+    h('div', { className: 'actions' },
+      h('button', { className: 'nav-btn primary', textContent: 'Play now', onclick: () => play(next) }),
+      h('button', { className: 'nav-btn', textContent: 'Cancel', onclick: () => { clearTimeout(nextTimer); box.remove() } })))
+  stage.append(box)
+  const tick = () => {
+    left--
+    if (left <= 0) return play(next)
+    label.textContent = `Up next in ${left}s`
+    nextTimer = setTimeout(tick, 1000)
+  }
+  nextTimer = setTimeout(tick, 1000)
+}
+
+function applyOffset() {
+  const label = $('#offset')
+  if (label) label.textContent = (offset > 0 ? '+' : '') + offset.toFixed(1) + 's'
+  store.set('offset:' + ep.video, offset)
+  const video = player?.video
+  if (!video) return
+  for (const track of video.textTracks) {
+    for (const cue of track.cues || []) {
+      cue._start ??= cue.startTime
+      cue._end ??= cue.endTime
+      cue.startTime = cue._start + offset
+      cue.endTime = cue._end + offset
+    }
+  }
+}
+
+async function loadFlags(e) {
+  flags = []
+  const btn = $('#open-check')
+  $('#check-count').textContent = e.flags
+  btn.disabled = !e.flags
+  const list = $('#flags')
+  list.replaceChildren()
+  if (!e.review || !e.flags) return
+  const loaded = await (await fetch(endpoint('/review/' + enc(e.review)))).json()
+  if (ep !== e) return
+  flags = loaded
+  for (const f of flags) {
+    const b = h('button', { className: 'flag' },
+      h('time', { textContent: `${fmt(f.time)}  line ${f.id}` }),
+      h('span', { className: 'src', textContent: f.source }),
+      h('span', { className: 'mn', textContent: f.mn }),
+      h('span', { className: 'why', textContent: f.why }))
+    b.onclick = () => {
+      player.seek(Math.max(0, f.time - 1))
+      if (matchMedia('(max-width: 720px)').matches) closeDrawer()
+    }
+    f.el = b
+    list.append(h('li', {}, b))
+  }
+}
+
+function markNear(t) {
+  for (const f of flags) f.el?.classList.toggle('is-near', t >= f.time - 1 && t < f.time + 4)
+}
+
+let lastFocus = null
+function openDrawer() {
+  lastFocus = document.activeElement
+  document.body.classList.add('drawer-open')
+  $('#close-check').focus()
+}
+function closeDrawer() {
+  document.body.classList.remove('drawer-open')
+  lastFocus?.focus()
+}
+$('#open-check').onclick = openDrawer
+$('#close-check').onclick = closeDrawer
+$('#scrim').onclick = closeDrawer
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('drawer-open')) closeDrawer() })
+
+init().catch((err) => {
+  $('#app').replaceChildren(h('div', { className: 'empty' }, h('strong', { textContent: 'Couldn’t read the library' }), err.message))
+})
+</script>
+</body>
+</html>
