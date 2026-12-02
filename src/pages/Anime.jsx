@@ -4,6 +4,7 @@ import Icon from '../components/Icon'
 import { Card, ErrorState, ListButton, Meta, Poster, Row, countdown } from '../components/ui'
 import { DETAIL_QUERY, FORMATS, SEASONS, STATUSES, cleanDescription, episodeCount } from '../api'
 import { useHistory, useQuery, useTitle } from '../store'
+import { inCatalog, subbedCount } from '../catalog'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const fmtDate = (d) => (d?.year ? [d.day, d.month && MONTHS[d.month - 1], d.year].filter(Boolean).join(' ') : null)
@@ -26,12 +27,26 @@ function Description({ text }) {
   )
 }
 
+export function NotSubtitled() {
+  return (
+    <div className="state page">
+      <h1>Not subtitled yet</h1>
+      <p>This anime doesn’t have Mongolian subtitles on Koma yet.</p>
+      <Link to="/browse" className="btn btn-primary">
+        Browse subtitled anime
+      </Link>
+    </div>
+  )
+}
+
 export default function Anime() {
   const { id } = useParams()
-  const { data, error, loading, retry } = useQuery(DETAIL_QUERY, { id: Number(id) })
+  const listed = inCatalog(Number(id))
+  const { data, error, loading, retry } = useQuery(DETAIL_QUERY, { id: Number(id) }, { skip: !listed })
   const title = useTitle()
   const { history } = useHistory()
 
+  if (!listed) return <NotSubtitled />
   if (error) return <ErrorState error={error} onRetry={retry} title="This anime didn’t load" />
   if (loading || !data) {
     return (
@@ -54,8 +69,9 @@ export default function Anime() {
   const resume = history[m.id]
   const streaming = m.externalLinks?.filter((l) => l.type === 'STREAMING') ?? []
   const characters = m.characters.edges
-  const relations = m.relations.edges.filter((e) => e.node.type === 'ANIME')
-  const recs = m.recommendations.nodes.map((n) => n.mediaRecommendation).filter(Boolean)
+  const subbed = subbedCount(m.id)
+  const relations = m.relations.edges.filter((e) => e.node.type === 'ANIME' && inCatalog(e.node.id))
+  const recs = m.recommendations.nodes.map((n) => n.mediaRecommendation).filter((r) => r && inCatalog(r.id))
   const tags = m.tags.filter((t) => !t.isMediaSpoiler).slice(0, 10)
 
   const facts = [
@@ -103,6 +119,11 @@ export default function Anime() {
             <p className="detail-alt">{title(m.title) === m.title.english ? m.title.romaji : m.title.english}</p>
           )}
           <Meta media={m} />
+          <p className="detail-subs">
+            {subbed > 0
+              ? `Mongolian subtitles: ${subbed === 1 ? 'episode 1' : `episodes 1 to ${subbed}`}${count > subbed ? ` of ${count}` : ''}`
+              : 'Mongolian subtitles coming soon'}
+          </p>
           {m.nextAiringEpisode && (
             <p className="detail-next">
               Episode {m.nextAiringEpisode.episode} airs {countdown(m.nextAiringEpisode.airingAt)}

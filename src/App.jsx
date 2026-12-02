@@ -47,11 +47,11 @@ export default function App() {
       </main>
       <footer className="site-footer">
         <p>
-          Koma is an anime guide. Show data comes from{' '}
+          Koma lists the anime our team has subtitled in Mongolian. Show details come from{' '}
           <a href="https://anilist.co" target="_blank" rel="noreferrer noopener">
             AniList
           </a>
-          , and episodes open on the official services that license them.
+          .
         </p>
       </footer>
     </>

@@ -4,6 +4,8 @@ import Icon from '../components/Icon'
 import { ErrorState, ListButton, Meta } from '../components/ui'
 import { DETAIL_QUERY, episodeCount } from '../api'
 import { useHistory, useQuery, useTitle } from '../store'
+import { inCatalog, subbedCount } from '../catalog'
+import { NotSubtitled } from './Anime'
 
 const RANGE = 100
 
@@ -83,7 +85,9 @@ function EpisodeStage({ ep, number, media, fallbackLinks, label }) {
 export default function Watch() {
   const { id } = useParams()
   const [params, setParams] = useSearchParams()
-  const { data, error, loading, retry } = useQuery(DETAIL_QUERY, { id: Number(id) })
+  const listed = inCatalog(Number(id))
+  const subbed = subbedCount(Number(id))
+  const { data, error, loading, retry } = useQuery(DETAIL_QUERY, { id: Number(id) }, { skip: !listed })
   const title = useTitle()
   const { record } = useHistory()
   const m = data?.Media
@@ -102,6 +106,7 @@ export default function Watch() {
     if (m && count > 0) record(m, current)
   }, [m, count, current, record])
 
+  if (!listed) return <NotSubtitled />
   if (error) return <ErrorState error={error} onRetry={retry} title="The player didn’t load" />
   if (loading || !m) {
     return (
@@ -117,6 +122,7 @@ export default function Watch() {
     setParams({ ep: String(n) }, { replace: false })
   }
   const streamLinks = m.externalLinks?.filter((l) => l.type === 'STREAMING') ?? []
+  const epClass = (n) => [n === current && 'is-current', n > subbed && 'is-unsubbed'].filter(Boolean).join(' ')
   const ranges = Math.ceil(count / RANGE)
   const from = range * RANGE + 1
   const to = Math.min(count, from + RANGE - 1)
@@ -196,10 +202,13 @@ export default function Watch() {
                 const ep = episodes.get(n)
                 return (
                   <li key={n}>
-                    <button className={n === current ? 'is-current' : ''} aria-current={n === current ? 'true' : undefined} onClick={() => go(n)}>
+                    <button className={epClass(n)} aria-current={n === current ? 'true' : undefined} onClick={() => go(n)}>
                       <span className="ep-num">{n}</span>
                       {ep?.thumbnail ? <img src={ep.thumbnail} alt="" loading="lazy" /> : <span className="ep-thumb-empty" />}
-                      <span className="ep-name">{ep?.name || `Episode ${n}`}</span>
+                      <span className="ep-text">
+                        <span className="ep-name">{ep?.name || `Episode ${n}`}</span>
+                        <small>{n <= subbed ? 'Mongolian subs' : 'Not subtitled yet'}</small>
+                      </span>
                     </button>
                   </li>
                 )
@@ -209,7 +218,12 @@ export default function Watch() {
             <ol className="ep-grid">
               {Array.from({ length: to - from + 1 }, (_, i) => from + i).map((n) => (
                 <li key={n}>
-                  <button className={n === current ? 'is-current' : ''} aria-current={n === current ? 'true' : undefined} aria-label={`Episode ${n}`} onClick={() => go(n)}>
+                  <button
+                    className={epClass(n)}
+                    aria-current={n === current ? 'true' : undefined}
+                    aria-label={`Episode ${n}${n <= subbed ? ', Mongolian subtitles' : ', not subtitled yet'}`}
+                    onClick={() => go(n)}
+                  >
                     {n}
                   </button>
                 </li>

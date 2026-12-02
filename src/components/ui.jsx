@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import Icon from './Icon'
 import { FORMATS, score } from '../api'
 import { LIST_STATUSES, useList, useTitle } from '../store'
+import { subbedCount } from '../catalog'
 
 export function Meta({ media, showYear = true }) {
   const s = score(media)
@@ -49,6 +50,11 @@ export function Card({ media, badge }) {
         <div className="card-art">
           <Poster media={media} />
           {badge}
+          {subbedCount(media.id) > 0 && (
+            <span className="card-subs" aria-label={`Mongolian subtitles for ${subbedCount(media.id)} episodes`}>
+              MN {subbedCount(media.id)}
+            </span>
+          )}
           {airing && <span className="card-airing">Ep {airing.episode} soon</span>}
         </div>
         <h3 className="card-title">{title(media.title)}</h3>

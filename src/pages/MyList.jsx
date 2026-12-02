@@ -2,11 +2,14 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, Chip } from '../components/ui'
 import { LIST_STATUSES, useList } from '../store'
+import { inCatalog } from '../catalog'
 
 export default function MyList() {
   const { list } = useList()
   const [filter, setFilter] = useState('all')
-  const all = Object.values(list).sort((a, b) => b.addedAt - a.addedAt)
+  const all = Object.values(list)
+    .filter((i) => inCatalog(i.id))
+    .sort((a, b) => b.addedAt - a.addedAt)
   const items = filter === 'all' ? all : all.filter((i) => i.status === filter)
   const counts = Object.fromEntries(Object.keys(LIST_STATUSES).map((k) => [k, all.filter((i) => i.status === k).length]))
 

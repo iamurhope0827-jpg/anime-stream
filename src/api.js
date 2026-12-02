@@ -99,21 +99,21 @@ export function currentSeason(date = new Date()) {
 }
 
 export const HOME_QUERY = `
-query ($season: MediaSeason, $year: Int, $start: Int, $end: Int) {
+query ($ids: [Int], $season: MediaSeason, $year: Int, $start: Int, $end: Int) {
   trending: Page(perPage: 18) {
-    media(sort: TRENDING_DESC, type: ANIME, isAdult: false) { ${CARD} description(asHtml: false) }
+    media(id_in: $ids, sort: TRENDING_DESC, type: ANIME, isAdult: false) { ${CARD} description(asHtml: false) }
   }
   season: Page(perPage: 18) {
-    media(season: $season, seasonYear: $year, sort: POPULARITY_DESC, type: ANIME, isAdult: false) { ${CARD} }
+    media(id_in: $ids, season: $season, seasonYear: $year, sort: POPULARITY_DESC, type: ANIME, isAdult: false) { ${CARD} }
   }
   top: Page(perPage: 10) {
-    media(sort: SCORE_DESC, type: ANIME, isAdult: false, popularity_greater: 50000) { ${CARD} }
+    media(id_in: $ids, sort: SCORE_DESC, type: ANIME, isAdult: false) { ${CARD} }
   }
   movies: Page(perPage: 18) {
-    media(sort: POPULARITY_DESC, type: ANIME, format: MOVIE, isAdult: false) { ${CARD} }
+    media(id_in: $ids, sort: POPULARITY_DESC, type: ANIME, format: MOVIE, isAdult: false) { ${CARD} }
   }
   today: Page(perPage: 50) {
-    airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) {
+    airingSchedules(mediaId_in: $ids, airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) {
       id airingAt episode
       media { id isAdult format title { romaji english } coverImage { medium color } }
     }
@@ -154,27 +154,27 @@ query ($id: Int) {
 }`
 
 export const SEARCH_QUERY = `
-query ($page: Int, $search: String, $genre: String, $season: MediaSeason, $year: Int, $format: MediaFormat, $status: MediaStatus, $sort: [MediaSort]) {
+query ($ids: [Int], $page: Int, $search: String, $genre: String, $season: MediaSeason, $year: Int, $format: MediaFormat, $status: MediaStatus, $sort: [MediaSort]) {
   Page(page: $page, perPage: 24) {
     pageInfo { hasNextPage total }
-    media(type: ANIME, isAdult: false, search: $search, genre: $genre, season: $season, seasonYear: $year, format: $format, status: $status, sort: $sort) { ${CARD} }
+    media(id_in: $ids, type: ANIME, isAdult: false, search: $search, genre: $genre, season: $season, seasonYear: $year, format: $format, status: $status, sort: $sort) { ${CARD} }
   }
 }`
 
 export const SUGGEST_QUERY = `
-query ($search: String) {
+query ($ids: [Int], $search: String) {
   Page(perPage: 6) {
-    media(type: ANIME, isAdult: false, search: $search, sort: SEARCH_MATCH) {
+    media(id_in: $ids, type: ANIME, isAdult: false, search: $search, sort: SEARCH_MATCH) {
       id format seasonYear episodes title { romaji english } coverImage { medium color }
     }
   }
 }`
 
 export const SCHEDULE_QUERY = `
-query ($start: Int, $end: Int, $page: Int) {
+query ($ids: [Int], $start: Int, $end: Int, $page: Int) {
   Page(page: $page, perPage: 50) {
     pageInfo { hasNextPage }
-    airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) {
+    airingSchedules(mediaId_in: $ids, airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) {
       id airingAt episode
       media { id isAdult format episodes averageScore genres title { romaji english } coverImage { large color } }
     }

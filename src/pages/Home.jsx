@@ -4,6 +4,7 @@ import Icon from '../components/Icon'
 import { Card, ErrorState, ListButton, Meta, Poster, Row, countdown, formatTime } from '../components/ui'
 import { HOME_QUERY, SEASONS, cleanDescription, currentSeason } from '../api'
 import { useHistory, useQuery, useTitle } from '../store'
+import { CATALOG_IDS, HAS_CATALOG } from '../catalog'
 
 function dayRange() {
   const start = new Date()
@@ -20,11 +21,11 @@ function PanelHero({ items }) {
   const others = items.map((m, i) => ({ m, i })).filter(({ i }) => i !== index).slice(0, 3)
 
   return (
-    <section className="panels" aria-label="Featured this week">
+    <section className={'panels' + (others.length ? '' : ' panels-single')} aria-label="Featured this week">
       <article className="panel panel-main" key={main.id}>
         <img className="panel-bg" src={main.bannerImage || main.coverImage.extraLarge} alt="" />
         <div className="panel-copy">
-          <p className="panel-rank">Trending #{index + 1}</p>
+          <p className="panel-rank">{items.length > 1 ? `Trending #${index + 1}` : 'Now with Mongolian subtitles'}</p>
           <h1 className="panel-title">{title(main.title)}</h1>
           <Meta media={main} />
           <p className="panel-desc">{cleanDescription(main.description)}</p>
@@ -40,14 +41,14 @@ function PanelHero({ items }) {
           </div>
         </div>
       </article>
-      <div className="panel-stack">
+      {others.length > 0 && <div className="panel-stack">
         {others.map(({ m, i }) => (
           <button key={m.id} className="panel panel-side" onClick={() => setIndex(i)} aria-label={`Feature ${title(m.title)}`}>
             <img className="panel-bg" src={m.bannerImage || m.coverImage.extraLarge} alt="" loading="lazy" />
             <span className="panel-side-title">{title(m.title)}</span>
           </button>
         ))}
-      </div>
+      </div>}
     </section>
   )
 }
@@ -68,7 +69,10 @@ function HeroSkeleton() {
 function ContinueWatching() {
   const { history, clear } = useHistory()
   const title = useTitle()
-  const items = Object.values(history).sort((a, b) => b.at - a.at).slice(0, 12)
+  const items = Object.values(history)
+    .filter((h) => CATALOG_IDS.includes(h.id))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 12)
   if (!items.length) return null
   return (
     <Row title="Continue watching">
@@ -95,7 +99,7 @@ function TopTen({ items }) {
   const title = useTitle()
   return (
     <section className="top" aria-labelledby="top-heading">
-      <h2 id="top-heading">Highest rated of all time</h2>
+      <h2 id="top-heading">Highest rated on Koma</h2>
       <ol className="top-list">
         {items.map((m, i) => (
           <li key={m.id}>
@@ -145,34 +149,56 @@ function AiringToday({ items }) {
   )
 }
 
+export function EmptyCatalog() {
+  return (
+    <div className="state page">
+      <h1>No subtitled anime yet</h1>
+      <p>Shows appear here as soon as their Mongolian subtitles are added to the catalog.</p>
+    </div>
+  )
+}
+
 export default function Home() {
-  const vars = useMemo(() => ({ ...currentSeason(), ...dayRange() }), [])
-  const { data, error, loading, retry } = useQuery(HOME_QUERY, vars)
+  const vars = useMemo(() => ({ ids: CATALOG_IDS, ...currentSeason(), ...dayRange() }), [])
+  const { data, error, loading, retry } = useQuery(HOME_QUERY, vars, { skip: !HAS_CATALOG })
   const seasonLabel = `${SEASONS[vars.season]} ${vars.year}`
 
+  if (!HAS_CATALOG) return <EmptyCatalog />
   if (error) return <ErrorState error={error} onRetry={retry} />
 
-  const featured = data?.trending.media.filter((m) => m.bannerImage).slice(0, 4)
+  // Shows with a banner make the best panels; fill up with the rest if there are too few.
+  const trending = data?.trending.media ?? []
+  const featured = [...trending.filter((m) => m.bannerImage), ...trending.filter((m) => !m.bannerImage)].slice(0, 4)
+  const rows = data && {
+    season: data.season.media,
+    top: data.top.media,
+    movies: data.movies.media,
+    today: data.today.airingSchedules,
+  }
 
   return (
     <div className="home">
-      {loading || !featured ? <HeroSkeleton /> : <PanelHero items={featured} />}
+      {loading || !data ? <HeroSkeleton /> : featured.length > 0 && <PanelHero items={featured} />}
       <ContinueWatching />
-      <Row title="Trending now" to="/browse?sort=TRENDING_DESC" loading={loading}>
-        {data?.trending.media.map((m) => <Card key={m.id} media={m} />)}
+      <Row title="Trending on Koma" to="/browse?sort=TRENDING_DESC" loading={loading}>
+        {trending.map((m) => <Card key={m.id} media={m} />)}
       </Row>
-      <Row title={`New this season: ${seasonLabel}`} to={`/browse?season=${vars.season}&year=${vars.year}`} loading={loading}>
-        {data?.season.media.map((m) => <Card key={m.id} media={m} />)}
-      </Row>
-      {data && (
-        <div className="split">
-          <TopTen items={data.top.media} />
-          <AiringToday items={data.today.airingSchedules} />
+      {(loading || rows?.season.length > 0) && (
+        <Row title={`New this season: ${seasonLabel}`} to={`/browse?season=${vars.season}&year=${vars.year}`} loading={loading}>
+          {rows?.season.map((m) => <Card key={m.id} media={m} />)}
+        </Row>
+      )}
+      {rows && (rows.top.length >= 3 || rows.today.length > 0) && (
+        <div className={'split' + (rows.top.length >= 3 && rows.today.length > 0 ? '' : ' split-single')}>
+          {rows.top.length >= 3 && <TopTen items={rows.top} />}
+          {rows.today.length > 0 && <AiringToday items={rows.today} />}
         </div>
       )}
-      <Row title="Popular movies" to="/browse?format=MOVIE" loading={loading}>
-        {data?.movies.media.map((m) => <Card key={m.id} media={m} />)}
-      </Row>
+      {rows?.movies.length > 0 && (
+        <Row title="Movies" to="/browse?format=MOVIE">
+          {rows.movies.map((m) => <Card key={m.id} media={m} />)}
+        </Row>
+      )}
     </div>
   )
 }

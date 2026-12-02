@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Card, CardSkeleton, Chip, ErrorState } from '../components/ui'
 import { FORMATS, GENRES, SEARCH_QUERY, SEASONS, STATUSES, gql } from '../api'
+import { CATALOG_IDS, HAS_CATALOG } from '../catalog'
+import { EmptyCatalog } from './Home'
 
 const SORTS = {
   POPULARITY_DESC: 'Most popular',
@@ -56,6 +58,7 @@ export default function Browse() {
   const load = (page, signal) => {
     const sort = filters.sort || (filters.q ? 'SEARCH_MATCH' : 'POPULARITY_DESC')
     const vars = {
+      ids: CATALOG_IDS,
       page,
       search: filters.q || undefined,
       genre: filters.genre || undefined,
@@ -83,6 +86,7 @@ export default function Browse() {
   }
 
   useEffect(() => {
+    if (!HAS_CATALOG) return
     const controller = new AbortController()
     setState((s) => ({ ...s, items: [] }))
     load(1, controller.signal)
@@ -90,8 +94,10 @@ export default function Browse() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, attempt])
 
+  if (!HAS_CATALOG) return <EmptyCatalog />
+
   const active = Object.entries(filters).filter(([k, v]) => v && k !== 'sort' && k !== 'q')
-  const heading = filters.q ? `Results for “${filters.q}”` : filters.genre ? filters.genre : 'Browse anime'
+  const heading = filters.q ? `Results for “${filters.q}”` : filters.genre ? filters.genre : 'All subtitled anime'
 
   return (
     <div className="browse page">
@@ -135,8 +141,8 @@ export default function Browse() {
         <ErrorState error={state.error} onRetry={() => setAttempt((a) => a + 1)} />
       ) : !state.loading && state.items.length === 0 ? (
         <div className="state">
-          <h2>No anime matches these filters</h2>
-          <p>Try a different spelling, or remove a filter to widen the search.</p>
+          <h2>No subtitled anime matches these filters</h2>
+          <p>Try a different spelling, or remove a filter. Only shows with Mongolian subtitles are listed.</p>
           <button className="btn btn-ghost" onClick={() => setParams({}, { replace: true })}>
             Reset search
           </button>

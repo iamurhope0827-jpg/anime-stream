@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { ErrorState, countdown, formatTime } from '../components/ui'
 import { FORMATS, SCHEDULE_QUERY } from '../api'
 import { useQuery, useTitle } from '../store'
+import { CATALOG_IDS, HAS_CATALOG } from '../catalog'
+import { EmptyCatalog } from './Home'
 
 function days() {
   const base = new Date()
@@ -20,12 +22,14 @@ export default function Schedule() {
   const day = week[index]
   const vars = useMemo(() => {
     const start = Math.floor(day / 1000)
-    return { start: start - 1, end: start + 86400, page: 1 }
+    return { ids: CATALOG_IDS, start: start - 1, end: start + 86400, page: 1 }
   }, [day])
-  const { data, error, loading, retry } = useQuery(SCHEDULE_QUERY, vars)
+  const { data, error, loading, retry } = useQuery(SCHEDULE_QUERY, vars, { skip: !HAS_CATALOG })
   const title = useTitle()
   const now = Date.now() / 1000
   const items = data?.Page.airingSchedules.filter((s) => !s.media.isAdult) ?? []
+
+  if (!HAS_CATALOG) return <EmptyCatalog />
 
   const onKeyDown = (e) => {
     const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
@@ -39,7 +43,7 @@ export default function Schedule() {
     <div className="schedule page">
       <header className="page-head">
         <h1>Airing schedule</h1>
-        <p className="muted">Times shown in your time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</p>
+        <p className="muted">New episodes of shows we subtitle. Times shown in your time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</p>
       </header>
 
       <div className="days" role="tablist" aria-label="Day">
@@ -69,7 +73,7 @@ export default function Schedule() {
           </ul>
         ) : items.length === 0 ? (
           <div className="state">
-            <h2>Nothing airs on this day</h2>
+            <h2>None of our shows air on this day</h2>
             <p>Pick another day to see what’s coming.</p>
           </div>
         ) : (

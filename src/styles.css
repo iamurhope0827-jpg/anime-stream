@@ -640,6 +640,18 @@ main:focus {
   bottom: auto;
 }
 
+.card-subs {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  padding: 3px 7px;
+  border-radius: var(--radius-s);
+  background: var(--marker);
+  color: var(--marker-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
 .card-progress {
   position: absolute;
   left: 0;
@@ -962,6 +974,15 @@ main:focus {
   padding-left: 28px;
 }
 
+.panels-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.panels-single .panel-main {
+  clip-path: none;
+  border-radius: var(--radius-m);
+}
+
 .panels.skeleton,
 .panels .skeleton {
   background: var(--ink-2);
@@ -1006,6 +1027,10 @@ main:focus {
   gap: 48px;
   padding: 0 var(--gutter);
   margin-top: 56px;
+}
+
+.split-single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .top h2 {
@@ -1241,6 +1266,11 @@ main:focus {
 .detail-alt {
   color: var(--paper-dim);
   margin-top: -6px;
+}
+
+.detail-subs {
+  font-weight: 600;
+  color: var(--marker);
 }
 
 .detail-next {
@@ -1686,6 +1716,27 @@ main:focus {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.ep-text {
+  min-width: 0;
+}
+
+.ep-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--marker);
+}
+
+.is-unsubbed .ep-text small {
+  color: var(--paper-dim);
+}
+
+.ep-list .is-unsubbed img,
+.ep-grid .is-unsubbed {
+  opacity: 0.45;
 }
 
 .ep-grid {

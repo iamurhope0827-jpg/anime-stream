@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import Icon from './Icon'
 import { FORMATS, SUGGEST_QUERY, gql } from '../api'
 import { usePrefs, useTitle } from '../store'
+import { CATALOG_IDS, HAS_CATALOG } from '../catalog'
 
 const NAV = [
   { to: '/', label: 'Home', icon: 'home', end: true },
@@ -34,13 +35,13 @@ function Search() {
 
   useEffect(() => {
     const term = q.trim()
-    if (term.length < 2) {
+    if (term.length < 2 || !HAS_CATALOG) {
       setResults([])
       return
     }
     const controller = new AbortController()
     const t = setTimeout(() => {
-      gql(SUGGEST_QUERY, { search: term }, { signal: controller.signal })
+      gql(SUGGEST_QUERY, { ids: CATALOG_IDS, search: term }, { signal: controller.signal })
         .then((d) => {
           setResults(d.Page.media)
           setActive(-1)
